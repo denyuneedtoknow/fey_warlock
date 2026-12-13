@@ -1,0 +1,82 @@
+{
+  "$schema": "../schemas/hero.schema.json",
+  "id": "shyp",
+  "name": "Шип",
+  "symbol": "d",
+  "status": "draft",
+  "size": "medium",
+  "type": "fey",
+  "maxHp": 22,
+  "ac": 13,
+  "speedFt": 40,
+  "abilities": {
+    "str": 12,
+    "dex": 17,
+    "con": 12,
+    "int": 10,
+    "wis": 13,
+    "cha": 11
+  },
+  "proficiencyBonus": 2,
+  "proficientSkills": [
+    "perception",
+    "stealth"
+  ],
+  "proficientSaves": [],
+  "passivePerception": 13,
+  "actions": {
+    "bite": {
+      "name": "Укус",
+      "kind": "attack",
+      "cost": "action",
+      "rangeFt": 5,
+      "toHit": 3,
+      "damage": "1d6+1",
+      "damageType": "piercing",
+      "pushHexes": 2,
+      "pushChance": null
+    },
+    "distract": {
+      "name": "Відволікти",
+      "targetActivations": 1,
+      "kind": "skill",
+      "cost": "action",
+      "rangeFt": 5,
+      "effects": [
+        "face_shyp",
+        "provoke"
+      ]
+    },
+    "teleport": {
+      "name": "Телепортація",
+      "kind": "skill",
+      "cost": "action",
+      "rangeFt": 40,
+      "targeting": "visible_empty_hex",
+      "recharge": "4-6",
+      "optionalBite": "before_or_after"
+    }
+  },
+  "passives": {
+    "rescue": {
+      "name": "Порятунок господаря",
+      "usesPerEncounter": 1,
+      "restoreHp": 1,
+      "targetId": "dionys"
+    },
+    "telepathy": {
+      "name": "Телепатичний зв’язок",
+      "detects": [
+        "hidden_enemies",
+        "traps"
+      ]
+    },
+    "keen_senses": {
+      "name": "Гострий слух і нюх",
+      "advantageOn": [
+        "hearing",
+        "smell"
+      ]
+    }
+  }
+}

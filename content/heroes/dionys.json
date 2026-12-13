@@ -1,0 +1,130 @@
+{
+  "$schema": "../schemas/hero.schema.json",
+  "id": "dionys",
+  "name": "Діоніс",
+  "symbol": "@",
+  "status": "draft",
+  "size": "medium",
+  "type": "humanoid",
+  "level": 5,
+  "classId": "warlock",
+  "subclassId": "archfey",
+  "maxHp": 38,
+  "ac": 14,
+  "speedFt": 30,
+  "abilities": {
+    "str": 8,
+    "dex": 13,
+    "con": 15,
+    "int": 12,
+    "wis": 10,
+    "cha": 17
+  },
+  "proficiencyBonus": 3,
+  "proficientSkills": [
+    "arcana",
+    "history",
+    "deception",
+    "investigation"
+  ],
+  "proficientSaves": [
+    "wis",
+    "cha"
+  ],
+  "passivePerception": 10,
+  "spellcasting": {
+    "ability": "cha",
+    "toHit": 6,
+    "saveDc": 14,
+    "pactSlots": 2,
+    "slotLevel": 3
+  },
+  "actions": {
+    "eldritch_blast": {
+      "name": "Потойбічний Постріл",
+      "kind": "cantrip",
+      "cost": "action",
+      "rangeFt": 120,
+      "toHit": 6,
+      "damage": "1d10+3",
+      "damageType": "force",
+      "beams": 2,
+      "targeting": "sequential",
+      "pushHexes": 2,
+      "maxPushesPerCast": 1
+    },
+    "thorn_whip": {
+      "name": "Терновий Батіг",
+      "kind": "cantrip",
+      "cost": "action",
+      "rangeFt": 30,
+      "toHit": 6,
+      "damage": "1d6",
+      "damageType": "piercing",
+      "pullHexes": 2,
+      "maxPullSize": "large"
+    },
+    "minor_illusion": {
+      "name": "Мала Ілюзія",
+      "kind": "cantrip",
+      "cost": "action",
+      "rangeFt": 30,
+      "targeting": "adjacent_enemies",
+        "enemyPhases": 1,
+      "onFailure": [
+        "face_illusion",
+        "frightened"
+      ],
+      "draft": {
+        "check": "investigation",
+          "dc": 14
+      }
+    },
+    "spike_growth": {
+      "name": "Ріст Шипів",
+      "kind": "spell",
+      "cost": "action",
+      "rangeFt": 150,
+      "slotCost": 1,
+        "concentration": true,
+      "enemyPhases": 2,
+      "damage": "2d4",
+      "damageType": "piercing",
+      "damagePerFt": 5,
+      "draft": {
+        "radiusHexes": 2
+      }
+    },
+    "misty_step": {
+      "name": "Містичний Крок",
+      "kind": "spell",
+      "cost": "bonus_action",
+      "rangeFt": 30,
+      "targeting": "visible_empty_hex",
+      "draft": {
+        "usesPerEncounter": 1,
+        "slotCost": 0
+      }
+    }
+  },
+  "deferred": {
+    "guidance": "Керівництво",
+    "mage_hand": "Магічна Рука",
+    "druidcraft": "Друїдське Чаклунство",
+    "charm_person": "Зачарування Людини",
+    "invisibility": "Невидимість",
+    "bless": "Благословіння"
+  },
+  "candidates": {
+    "counterspell": "Контрзакляття"
+  },
+  "featureNotes": {
+    "fey_presence": "Присутність Фей описує вплив Архіфеї на почуття істот.",
+    "pact_magic": "Магія Пакту дає два слоти третього рівня.",
+    "pact_of_the_tome": "Пакт Книги відкриває замовляння Ґрімуару Троянди.",
+    "agonizing_blast": "Болісний Постріл уже додає +3 до шкоди кожного променя.",
+    "repelling_blast": "Відштовхуючий Постріл дозволяє одному променю відкинути ціль на два гекси.",
+    "book_of_ancient_secrets": "Книга Давніх Таємниць пояснює походження ритуалів.",
+    "fey_touched": "Торкнутий Дивокраєм дає Містичний Крок і Благословіння."
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "$schema": "../schemas/enemy.schema.json",
+  "id": "cautious_fighter",
+  "name": "Обережний боєць",
+  "symbol": "c",
+  "status": "draft",
+  "type": "humanoid",
+  "size": "medium",
+  "maxHp": 13,
+  "ac": 14,
+  "speedFt": 30,
+  "abilities": {
+    "str": 12,
+    "dex": 14,
+    "con": 12,
+    "int": 10,
+    "wis": 13,
+    "cha": 10
+  },
+  "proficiencyBonus": 2,
+  "proficientSkills": [],
+  "behavior": "avoid_hazards",
+  "rage": null,
+  "attacks": [
+    {
+      "id": "melee",
+      "kind": "melee",
+      "rangeFt": 5,
+      "toHit": 4,
+      "toHitAbility": "dex",
+      "damage": "1d6+2",
+      "damageType": "slashing"
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "$schema": "../schemas/enemy.schema.json",
+  "id": "thug",
+  "name": "Головоріз",
+  "symbol": "g",
+  "status": "draft",
+  "type": "humanoid",
+  "size": "medium",
+  "maxHp": 16,
+  "ac": 12,
+  "speedFt": 30,
+  "abilities": {
+    "str": 14,
+    "dex": 12,
+    "con": 14,
+    "int": 7,
+    "wis": 10,
+    "cha": 8
+  },
+  "proficiencyBonus": 2,
+  "proficientSkills": [],
+  "behavior": "rush",
+  "rage": {
+    "trigger": "hp_lost",
+    "comparison": "gt",
+    "threshold": 0.5,
+    "enemyPhases": 2,
+    "modifiers": {
+      "abilities": { "int": -1 },
+      "attackDamage": 2,
+      "rangedDisadvantageBeyondHexes": 2
+    }
+  },
+  "attacks": [
+    {
+      "id": "melee",
+      "kind": "melee",
+      "rangeFt": 5,
+      "toHit": 4,
+      "toHitAbility": "str",
+      "damage": "1d6+2",
+      "damageType": "bludgeoning"
+    }
+  ]
+}

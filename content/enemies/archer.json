@@ -1,0 +1,55 @@
+{
+  "$schema": "../schemas/enemy.schema.json",
+  "id": "archer",
+  "name": "Стрілець",
+  "symbol": "a",
+  "status": "draft",
+  "type": "humanoid",
+  "size": "medium",
+  "maxHp": 11,
+  "ac": 13,
+  "speedFt": 30,
+  "abilities": {
+    "str": 10,
+    "dex": 16,
+    "con": 10,
+    "int": 11,
+    "wis": 12,
+    "cha": 9
+  },
+  "proficiencyBonus": 2,
+  "proficientSkills": [],
+  "behavior": "keep_distance",
+  "rage": {
+    "trigger": "allies_dead",
+    "comparison": "gte",
+    "threshold": 0.5,
+    "enemyPhases": 2,
+    "modifiers": {
+      "abilities": { "dex": -1 },
+      "attackDamage": 2,
+      "rangedDisadvantageBeyondHexes": 2
+    }
+  },
+  "attacks": [
+    {
+      "id": "ranged",
+      "kind": "ranged",
+      "rangeFt": 80,
+      "longRangeFt": 320,
+      "toHit": 5,
+      "toHitAbility": "dex",
+      "damage": "1d6+3",
+      "damageType": "piercing"
+    },
+    {
+      "id": "melee",
+      "kind": "melee",
+      "rangeFt": 5,
+      "toHit": 5,
+      "toHitAbility": "dex",
+      "damage": "1d4+3",
+      "damageType": "piercing"
+    }
+  ]
+}

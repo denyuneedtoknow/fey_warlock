@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Профіль героя для бойового прототипу",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "name", "symbol", "status", "type", "size", "maxHp", "ac", "speedFt", "abilities", "proficiencyBonus", "proficientSkills", "proficientSaves", "passivePerception", "actions"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "id": { "$ref": "#/$defs/id" },
+    "name": { "$ref": "#/$defs/text" },
+    "symbol": { "type": "string", "minLength": 1, "maxLength": 1 },
+    "status": { "enum": ["draft", "approved"] },
+    "type": { "$ref": "#/$defs/id" },
+    "size": { "enum": ["tiny", "small", "medium", "large", "huge", "gargantuan"] },
+    "level": { "$ref": "#/$defs/positive" },
+    "classId": { "$ref": "#/$defs/id" },
+    "subclassId": { "$ref": "#/$defs/id" },
+    "maxHp": { "$ref": "#/$defs/positive" },
+    "ac": { "$ref": "#/$defs/positive" },
+    "speedFt": { "type": "integer", "minimum": 0 },
+    "abilities": {
+      "type": "object",
+      "required": ["str", "dex", "con", "int", "wis", "cha"],
+      "maxProperties": 6,
+      "additionalProperties": { "type": "integer", "minimum": 1, "maximum": 30 }
+    },
+    "proficiencyBonus": { "$ref": "#/$defs/positive" },
+    "proficientSkills": { "$ref": "#/$defs/ids" },
+    "proficientSaves": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/stat" } },
+    "passivePerception": { "$ref": "#/$defs/positive" },
+    "spellcasting": {
+      "type": "object",
+      "required": ["ability", "toHit", "saveDc", "pactSlots", "slotLevel"],
+      "additionalProperties": false,
+      "properties": {
+        "ability": { "$ref": "#/$defs/stat" },
+        "toHit": { "type": "integer" },
+        "saveDc": { "$ref": "#/$defs/positive" },
+        "pactSlots": { "$ref": "#/$defs/positive" },
+        "slotLevel": { "$ref": "#/$defs/positive" }
+      }
+    },
+    "actions": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "additionalProperties": { "$ref": "#/$defs/action" }
+    },
+    "passives": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "additionalProperties": {
+        "type": "object", "required": ["name"],
+        "properties": {
+          "name": { "$ref": "#/$defs/text" },
+          "targetId": { "$ref": "#/$defs/id" },
+          "restoreHp": { "$ref": "#/$defs/positive" },
+          "usesPerEncounter": { "$ref": "#/$defs/positive" },
+          "detects": { "$ref": "#/$defs/ids" },
+          "advantageOn": { "$ref": "#/$defs/ids" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "deferred": { "$ref": "#/$defs/notes" },
+    "candidates": { "$ref": "#/$defs/notes" },
+    "featureNotes": { "$ref": "#/$defs/notes" }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+    "ids": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/id" } },
+    "text": { "type": "string", "minLength": 1 },
+    "stat": { "enum": ["str", "dex", "con", "int", "wis", "cha"] },
+    "positive": { "type": "integer", "minimum": 1 },
+    "notes": { "type": "object", "propertyNames": { "$ref": "#/$defs/id" }, "additionalProperties": { "$ref": "#/$defs/text" } },
+    "action": {
+      "type": "object",
+      "required": ["name", "kind", "cost", "rangeFt"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "$ref": "#/$defs/text" },
+        "kind": { "enum": ["cantrip", "spell", "attack", "skill"] },
+        "cost": { "enum": ["action", "bonus_action", "reaction"] },
+        "rangeFt": { "$ref": "#/$defs/positive" },
+        "toHit": { "type": "integer" },
+        "damage": { "type": "string", "pattern": "^[1-9][0-9]*d[1-9][0-9]*([+-][0-9]+)?$" },
+        "damageType": { "$ref": "#/$defs/id" },
+        "damagePerFt": { "$ref": "#/$defs/positive" },
+        "beams": { "$ref": "#/$defs/positive" },
+        "targeting": { "$ref": "#/$defs/id" },
+        "pushHexes": { "$ref": "#/$defs/positive" },
+        "maxPushesPerCast": { "$ref": "#/$defs/positive" },
+        "pushChance": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+        "pullHexes": { "$ref": "#/$defs/positive" },
+        "maxPullSize": { "$ref": "#/$defs/id" },
+        "enemyPhases": { "$ref": "#/$defs/positive" },
+        "concentration": { "type": "boolean" },
+        "targetActivations": { "$ref": "#/$defs/positive" },
+        "slotCost": { "type": "integer", "minimum": 0 },
+        "onFailure": { "$ref": "#/$defs/ids" },
+        "effects": { "$ref": "#/$defs/ids" },
+        "recharge": { "type": "string", "pattern": "^[1-6]-6$" },
+        "optionalBite": { "const": "before_or_after" },
+        "draft": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "check": { "$ref": "#/$defs/id" },
+            "dc": { "$ref": "#/$defs/positive" },
+            "radiusHexes": { "$ref": "#/$defs/positive" },
+            "usesPerEncounter": { "$ref": "#/$defs/positive" },
+            "slotCost": { "type": "integer", "minimum": 0 }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Базові дані суперника",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "name", "symbol", "status", "type", "size", "maxHp", "ac", "speedFt", "abilities", "proficientSkills", "proficiencyBonus", "attacks", "behavior", "rage"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "id": { "$ref": "#/$defs/id" },
+    "name": { "type": "string", "minLength": 1 },
+    "symbol": { "type": "string", "pattern": "^[a-z]$" },
+    "status": { "enum": ["draft", "approved"] },
+    "type": { "$ref": "#/$defs/id" },
+    "size": { "enum": ["tiny", "small", "medium", "large", "huge", "gargantuan"] },
+    "maxHp": { "$ref": "#/$defs/positive" },
+    "ac": { "$ref": "#/$defs/positive" },
+    "speedFt": { "type": "integer", "minimum": 0 },
+    "abilities": {
+      "type": "object",
+      "required": ["str", "dex", "con", "int", "wis", "cha"],
+      "additionalProperties": false,
+      "patternProperties": { "^(str|dex|con|int|wis|cha)$": { "type": "integer", "minimum": 1, "maximum": 30 } }
+    },
+    "proficiencyBonus": { "$ref": "#/$defs/positive" },
+    "proficientSkills": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/id" } },
+    "behavior": { "enum": ["rush", "keep_distance", "avoid_hazards"] },
+    "rage": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["trigger", "comparison", "threshold", "enemyPhases", "modifiers"],
+      "properties": {
+        "trigger": { "enum": ["hp_lost", "allies_dead"] },
+        "comparison": { "enum": ["gt", "gte"] },
+        "threshold": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+        "enemyPhases": { "$ref": "#/$defs/positive" },
+        "modifiers": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["abilities", "attackDamage", "rangedDisadvantageBeyondHexes"],
+          "properties": {
+            "abilities": {
+              "type": "object",
+              "propertyNames": { "$ref": "#/$defs/stat" },
+              "additionalProperties": { "type": "integer" }
+            },
+            "attackDamage": { "type": "integer" },
+            "rangedDisadvantageBeyondHexes": { "type": "integer", "minimum": 0 }
+          }
+        }
+      }
+    },
+    "attacks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "kind", "rangeFt", "toHit", "toHitAbility", "damage", "damageType"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "kind": { "enum": ["melee", "ranged"] },
+          "rangeFt": { "$ref": "#/$defs/positive" },
+          "longRangeFt": { "$ref": "#/$defs/positive" },
+          "toHit": { "type": "integer" },
+          "toHitAbility": { "$ref": "#/$defs/stat" },
+          "damage": { "type": "string", "pattern": "^[1-9][0-9]*d[1-9][0-9]*([+-][0-9]+)?$" },
+          "damageType": { "$ref": "#/$defs/id" }
+        },
+        "if": { "properties": { "kind": { "const": "ranged" } } },
+        "then": { "required": ["longRangeFt"] },
+        "else": { "not": { "required": ["longRangeFt"] } }
+      }
+    }
+  },
+  "$defs": {
+    "stat": { "enum": ["str", "dex", "con", "int", "wis", "cha"] },
+    "positive": { "type": "integer", "minimum": 1 },
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" }
+  }
+}
