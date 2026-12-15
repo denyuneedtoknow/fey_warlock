@@ -1,0 +1,51 @@
+{
+  "$schema": "../schemas/encounter.schema.json",
+  "formatVersion": 1,
+  "id": "street_ambush",
+  "name": "Вулична засідка · Солоний провулок",
+  "status": "draft",
+  "map": {
+    "layout": "odd_r",
+    "hexSizeFt": 5,
+    "rows": [
+      "######...###",
+      "#.........##",
+      "..W......TT.",
+      "..W.........",
+      "............",
+      "............",
+      "##........##",
+      "##...B....##"
+    ]
+  },
+  "heroes": [
+    { "instanceId": "dionys_1", "profileId": "dionys", "hex": "B5", "facing": 0 },
+    { "instanceId": "shyp_1", "profileId": "shyp", "hex": "C6", "facing": 0 }
+  ],
+  "enemies": [
+    {
+      "instanceId": "thug_1",
+      "profileId": "thug",
+      "hex": "I5",
+      "facing": 3,
+      "openingPath": ["H5", "G5", "F5", "E5", "D5"]
+    },
+    {
+      "instanceId": "fighter_1",
+      "profileId": "cautious_fighter",
+      "hex": "H4",
+      "facing": 3,
+      "preferredTargetId": "dionys_1",
+      "openingPath": ["G4", "F4", "E4", "D4", "D5", "C5"]
+    },
+    {
+      "instanceId": "archer_1",
+      "profileId": "archer",
+      "hex": "L5",
+      "facing": 3,
+      "preferredTargetId": "dionys_1"
+    }
+  ],
+  "firstSide": "heroes",
+  "objective": "defeat_all_enemies"
+}

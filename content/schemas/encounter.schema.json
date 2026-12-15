@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Початковий стан бойової зустрічі",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["formatVersion", "id", "name", "status", "map", "heroes", "enemies", "firstSide", "objective"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "formatVersion": { "const": 1 },
+    "id": { "$ref": "#/$defs/id" },
+    "name": { "type": "string", "minLength": 1 },
+    "status": { "enum": ["draft", "approved"] },
+    "map": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["layout", "hexSizeFt", "rows"],
+      "properties": {
+        "layout": { "const": "odd_r" },
+        "hexSizeFt": { "const": 5 },
+        "rows": {
+          "description": "Згори донизу. Крапка — бруківка, # — будинок, W — віз, B — бочки, T — тюки.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "pattern": "^[.#WBT]{1,26}$" }
+        }
+      }
+    },
+    "heroes": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "object", "$ref": "#/$defs/spawn", "unevaluatedProperties": false }
+    },
+    "enemies": {
+      "description": "Порядок елементів визначає порядок активацій ворогів.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "$ref": "#/$defs/spawn",
+        "properties": {
+          "preferredTargetId": { "$ref": "#/$defs/id" },
+          "openingPath": {
+            "description": "Перевага за рівної вартості дозволених маршрутів першої активації. Стартовий гекс пропущено.",
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "$ref": "#/$defs/hex" }
+          }
+        },
+        "unevaluatedProperties": false
+      }
+    },
+    "firstSide": { "enum": ["heroes", "enemies"] },
+    "objective": { "const": "defeat_all_enemies" }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+    "hex": { "type": "string", "pattern": "^[A-Z][1-9][0-9]*$" },
+    "spawn": {
+      "type": "object",
+      "required": ["instanceId", "profileId", "hex", "facing"],
+      "properties": {
+        "instanceId": { "$ref": "#/$defs/id" },
+        "profileId": { "$ref": "#/$defs/id" },
+        "hex": { "$ref": "#/$defs/hex" },
+        "facing": {
+          "description": "За годинниковою стрілкою від 0 до 5 — → ↘ ↙ ← ↖ ↗.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
+        }
+      }
+    }
+  }
+}

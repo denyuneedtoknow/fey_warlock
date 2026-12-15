@@ -54,6 +54,7 @@
         "properties": {
           "name": { "$ref": "#/$defs/text" },
           "targetId": { "$ref": "#/$defs/id" },
+          "trigger": { "$ref": "#/$defs/id" },
           "restoreHp": { "$ref": "#/$defs/positive" },
           "usesPerEncounter": { "$ref": "#/$defs/positive" },
           "detects": { "$ref": "#/$defs/ids" },
@@ -86,29 +87,28 @@
         "damage": { "type": "string", "pattern": "^[1-9][0-9]*d[1-9][0-9]*([+-][0-9]+)?$" },
         "damageType": { "$ref": "#/$defs/id" },
         "damagePerFt": { "$ref": "#/$defs/positive" },
+        "enemyMoveCostMultiplier": { "$ref": "#/$defs/positive" },
+        "affectsAllies": { "type": "boolean" },
+        "radiusHexes": { "$ref": "#/$defs/positive" },
         "beams": { "$ref": "#/$defs/positive" },
         "targeting": { "$ref": "#/$defs/id" },
         "pushHexes": { "$ref": "#/$defs/positive" },
         "maxPushesPerCast": { "$ref": "#/$defs/positive" },
-        "pushChance": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+        "pushChance": { "type": "number", "minimum": 0, "maximum": 1 },
         "pullHexes": { "$ref": "#/$defs/positive" },
         "maxPullSize": { "$ref": "#/$defs/id" },
         "enemyPhases": { "$ref": "#/$defs/positive" },
         "concentration": { "type": "boolean" },
         "targetActivations": { "$ref": "#/$defs/positive" },
         "slotCost": { "type": "integer", "minimum": 0 },
+        "usesPerEncounter": { "$ref": "#/$defs/positive" },
         "onFailure": { "$ref": "#/$defs/ids" },
         "effects": { "$ref": "#/$defs/ids" },
-        "recharge": { "type": "string", "pattern": "^[1-6]-6$" },
-        "optionalBite": { "const": "before_or_after" },
         "draft": {
           "type": "object", "additionalProperties": false,
           "properties": {
             "check": { "$ref": "#/$defs/id" },
-            "dc": { "$ref": "#/$defs/positive" },
-            "radiusHexes": { "$ref": "#/$defs/positive" },
-            "usesPerEncounter": { "$ref": "#/$defs/positive" },
-            "slotCost": { "type": "integer", "minimum": 0 }
+            "dc": { "$ref": "#/$defs/positive" }
           }
         }
       }

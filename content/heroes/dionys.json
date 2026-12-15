@@ -86,14 +86,14 @@
       "cost": "action",
       "rangeFt": 150,
       "slotCost": 1,
-        "concentration": true,
+      "concentration": true,
       "enemyPhases": 2,
       "damage": "2d4",
       "damageType": "piercing",
       "damagePerFt": 5,
-      "draft": {
-        "radiusHexes": 2
-      }
+      "enemyMoveCostMultiplier": 2,
+      "affectsAllies": false,
+      "radiusHexes": 2
     },
     "misty_step": {
       "name": "Містичний Крок",
@@ -101,10 +101,8 @@
       "cost": "bonus_action",
       "rangeFt": 30,
       "targeting": "visible_empty_hex",
-      "draft": {
-        "usesPerEncounter": 1,
-        "slotCost": 0
-      }
+      "usesPerEncounter": 1,
+      "slotCost": 0
     }
   },
   "deferred": {

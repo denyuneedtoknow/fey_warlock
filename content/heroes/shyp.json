@@ -34,7 +34,7 @@
       "damage": "1d6+1",
       "damageType": "piercing",
       "pushHexes": 2,
-      "pushChance": null
+      "pushChance": 0.33
     },
     "distract": {
       "name": "Відволікти",
@@ -46,20 +46,12 @@
         "face_shyp",
         "provoke"
       ]
-    },
-    "teleport": {
-      "name": "Телепортація",
-      "kind": "skill",
-      "cost": "action",
-      "rangeFt": 40,
-      "targeting": "visible_empty_hex",
-      "recharge": "4-6",
-      "optionalBite": "before_or_after"
     }
   },
   "passives": {
     "rescue": {
       "name": "Порятунок господаря",
+      "trigger": "target_reaches_zero_hp",
       "usesPerEncounter": 1,
       "restoreHp": 1,
       "targetId": "dionys"
