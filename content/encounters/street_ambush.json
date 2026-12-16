@@ -46,6 +46,6 @@
       "preferredTargetId": "dionys_1"
     }
   ],
-  "firstSide": "heroes",
+  "turnOrder": "initiative",
   "objective": "defeat_all_enemies"
 }

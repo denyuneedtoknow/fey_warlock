@@ -68,6 +68,16 @@
       "type": "object",
       "minProperties": 1,
       "propertyNames": { "$ref": "#/$defs/id" },
+      "properties": {
+        "eldritch_blast": {
+          "type": "object",
+          "$ref": "#/$defs/action",
+          "required": ["rangeFt", "toHit", "damage", "beams", "pushHexes", "maxPushesPerCast"],
+          "properties": {
+            "damage": { "type": "string", "pattern": "^1d10[+][0-9]+$" }
+          }
+        }
+      },
       "additionalProperties": { "$ref": "#/$defs/action" }
     },
     "itemActions": {

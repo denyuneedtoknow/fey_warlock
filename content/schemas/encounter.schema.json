@@ -3,7 +3,7 @@
   "title": "Початковий стан бойової зустрічі",
   "type": "object",
   "additionalProperties": false,
-  "required": ["formatVersion", "id", "name", "status", "map", "heroes", "enemies", "firstSide", "objective"],
+  "required": ["formatVersion", "id", "name", "status", "map", "heroes", "enemies", "turnOrder", "objective"],
   "properties": {
     "$schema": { "type": "string" },
     "formatVersion": { "const": 1 },
@@ -32,7 +32,7 @@
       "items": { "type": "object", "$ref": "#/$defs/spawn", "unevaluatedProperties": false }
     },
     "enemies": {
-      "description": "Порядок елементів визначає порядок активацій ворогів.",
+      "description": "Початкові позиції ворогів. Чергу визначає ініціатива.",
       "type": "array",
       "minItems": 1,
       "uniqueItems": true,
@@ -52,7 +52,7 @@
         "unevaluatedProperties": false
       }
     },
-    "firstSide": { "enum": ["heroes", "enemies"] },
+    "turnOrder": { "const": "initiative" },
     "objective": { "const": "defeat_all_enemies" }
   },
   "$defs": {

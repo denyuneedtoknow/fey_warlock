@@ -37,9 +37,9 @@
     "rope": {"name": "Мотузка"},
     "torch": {"name": "Факел"},
     "incense": {"name": "Ладан"},
-    "rumble": {"name": "Гуркіт"},
-    "wave": {"name": "Хвиля"},
-    "gull": {"name": "Чайка"},
-    "fang": {"name": "Ікло"}
+    "rumble": {"name": "Гуркіт", "visibleName": "Довбня"},
+    "wave": {"name": "Хвиля", "visibleName": "Шабля"},
+    "gull": {"name": "Чайка", "visibleName": "Лук"},
+    "fang": {"name": "Ікло", "visibleName": "Кинджал"}
   }
 }
