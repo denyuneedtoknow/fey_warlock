@@ -1,0 +1,37 @@
+bg 0c1725 142d3f 23536b
+x 0a101d
+a 223048
+b 344966
+c 506784
+d 8196af
+e b0cadd
+f ddf1f1
+h ffffee
+t 31efc8
+y f6bc62
+p 654459
+
+    x             x
+   xfx           xfx
+   xffx         xdfx
+   xeffx       xdeex
+   xepafxx    xaacefx
+   xepbdeexxxxcapbdx
+   xepabeedeefffabex
+   xeppceefffeffeeex
+   xedceddebcdffdeffx
+  xdeeedcbbacdfheceex
+  xfeeedcbbbdeffedacdx
+ xfeefdcbxxadfhffaxxx
+ xceeeedcxtxbffffbtxx
+ xbdeefeebacffffffcex
+  xceefeffeffffefffhxx
+ xdefffhfeefefhhhhxaaax
+  xeffhfeeebbefhfhfxxxx
+  xcfhhffeeeecbaaxxxxx
+ xdeeffffeefcdcefhhex
+ xefffffeeefecbbcex
+xcdeffeeedeeffecbx
+ceeeffedacdeeffebx
+eedffeeacbdeeeeedx
+ddffedcaaabdddeedcx

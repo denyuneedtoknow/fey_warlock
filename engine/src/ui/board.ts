@@ -1,0 +1,175 @@
+import { Scene, Game, Scale, CANVAS, Geom, type GameObjects, type Input } from 'phaser'
+import type { Participant, View } from '../app'
+import type { Hex } from '../contracts'
+import { center, paintTerrain, vertices } from './terrain'
+
+const W = 926,
+  H = 562
+const resolution = 2
+
+type InputHandlers = {
+  point: (hex?: Hex) => void
+  pick: (hex: Hex) => void
+  cancel: () => void
+}
+
+export class Alley extends Scene {
+  private overlay?: GameObjects.Graphics
+  private track?: GameObjects.Graphics
+  private steps?: GameObjects.Text
+  private tokens = new Map<string, GameObjects.Container>()
+  private view: View
+  private target?: Hex
+  private positions: Map<Hex, ReturnType<typeof center>>
+
+  constructor(
+    initial: View,
+    private handlers: InputHandlers,
+  ) {
+    super('street_ambush')
+    this.view = initial
+    this.positions = new Map(initial.cells.map((cell) => [cell.hex, center(cell)]))
+  }
+
+  create() {
+    const terrain = this.textures.createCanvas('street', W * resolution, H * resolution)!
+    terrain.context.scale(resolution, resolution)
+    paintTerrain(terrain.context, this.view.cells)
+    terrain.refresh()
+    this.add.image(0, 0, 'street').setOrigin(0)
+    this.overlay = this.add.graphics().setScale(resolution)
+    this.track = this.add.graphics().setScale(resolution)
+    this.steps = this.add
+      .text(0, 0, '', { fontFamily: 'IBM Plex Mono, monospace', fontSize: '32px', color: '#15171b' })
+      .setOrigin(0.5)
+
+    const shape = new Geom.Polygon(vertices(80, 80, 80))
+    for (const [hex, pos] of this.positions) {
+      this.add
+        .zone(pos.x * resolution, pos.y * resolution, 160, 160)
+        .setInteractive(shape, Geom.Polygon.Contains)
+        .on('pointerover', () => this.handlers.point(hex))
+        .on('pointerout', () => this.handlers.point())
+        .on('pointerdown', (p: Input.Pointer) => {
+          if (p.event.target !== this.game.canvas) return
+          if (p.rightButtonDown()) this.handlers.cancel()
+          else if (p.leftButtonDown()) this.handlers.pick(hex)
+        })
+    }
+    this.input.mouse?.disableContextMenu()
+    this.input.on('gameout', () => this.handlers.point())
+    this.draw(this.view)
+    this.trace(this.target)
+  }
+
+  private marker(unit: Participant) {
+    const selected = unit === this.view.active
+    const color = selected ? 0xffdb88 : unit.side === 'heroes' ? 0x84ead9 : 0xff8a79
+    const token = this.add.container(0, 0)
+    const g = this.add.graphics()
+    const disc = unit.side === 'heroes' ? 0x123b3a : 0x50242b
+    g.fillStyle(0x05080c, 0.82).fillCircle(0, 4, 26)
+    if (selected) {
+      g.fillStyle(color, 0.15).fillCircle(0, 0, 33)
+      g.lineStyle(1.6, color).strokePoints(vertices(0, 0, 37), true)
+      g.fillStyle(color).fillTriangle(-7, -38, 7, -38, 0, -29)
+    }
+    g.fillStyle(disc).fillCircle(0, 0, 24)
+    g.lineStyle(2.5, color).strokeCircle(0, 0, 24)
+    g.lineStyle(1, color, 0.48).strokeCircle(0, 0, 20)
+    const arrow = this.add
+      .graphics()
+      .fillStyle(color)
+      .fillTriangle(26, -8, 36, 0, 26, 8)
+      .setAngle(unit.facing * 60)
+    const glyph = this.add
+      .text(0, -1, unit.profile.symbol, {
+        fontFamily: 'IBM Plex Mono,monospace',
+        fontSize: '30px',
+        fontStyle: 'bold',
+        color: '#' + color.toString(16),
+        resolution,
+      })
+      .setOrigin(0.5)
+    return token.add([g, arrow, glyph]).setScale(resolution)
+  }
+
+  draw(view: View, path?: Hex[]) {
+    this.view = view
+    if (!this.overlay) return
+    const bg = this.overlay.clear()
+    for (const hex of view.routes.keys()) {
+      const { x, y } = this.positions.get(hex)!
+      bg.fillStyle(0x388c78, 0.34).fillPoints(vertices(x, y, 39), true)
+      bg.lineStyle(1.3, 0x68ba9f, 0.55).strokePoints(vertices(x, y, 39), true)
+      bg.fillStyle(0x86c6ad, 0.8).fillCircle(x, y, 2)
+    }
+    for (const unit of view.participants) {
+      const prev = this.tokens.get(unit.instanceId)
+      const { x, y } = this.positions.get(unit.hex)!
+      const token = this.marker(unit)
+      this.tokens.set(unit.instanceId, token)
+      if (
+        prev &&
+        path &&
+        unit === view.active &&
+        !matchMedia('(prefers-reduced-motion: reduce)').matches
+      ) {
+        token.setPosition(prev.x, prev.y)
+        this.tweens.chain({
+          targets: token,
+          tweens: path.map((hex) => {
+            const p = this.positions.get(hex)!
+            return { x: p.x * resolution, y: p.y * resolution, duration: 85 }
+          }),
+        })
+      } else token.setPosition(x * resolution, y * resolution)
+      if (prev) {
+        this.tweens.killTweensOf(prev)
+        prev.destroy()
+      }
+    }
+  }
+
+  trace(hex?: Hex) {
+    this.target = hex
+    if (!this.track || !this.steps) return
+    const g = this.track.clear()
+    this.steps.setVisible(false)
+    if (!hex) return
+    const end = this.positions.get(hex)!
+    const path = this.view.routes.get(hex)
+    const tint = path ? 0xffda84 : 0xb7c6c8
+    g.fillStyle(tint, 0.14).fillPoints(vertices(end.x, end.y, 38), true)
+    g.lineStyle(2.5, tint).strokePoints(vertices(end.x, end.y, 38), true)
+    if (!path || !this.view.active) return
+    const points = [this.view.active.hex, ...path].map((h) => this.positions.get(h)!)
+    g.lineStyle(6, 0x192320, 0.9).strokePoints(points, false)
+    g.lineStyle(2.5, tint).strokePoints(points, false)
+    for (const { x, y } of points.slice(1, -1)) {
+      g.fillStyle(tint).fillCircle(x, y, 5)
+      g.lineStyle(2, 0x393b30).strokeCircle(x, y, 5)
+    }
+    g.fillStyle(tint).fillCircle(end.x, end.y, 16)
+    this.steps
+      .setPosition(end.x * resolution, end.y * resolution)
+      .setText(String(path.length))
+      .setVisible(true)
+  }
+}
+
+export function createGame(parent: HTMLElement, scene: Alley) {
+  return new Game({
+    type: CANVAS,
+    parent,
+    backgroundColor: '#10191f',
+    width: W * resolution,
+    height: H * resolution,
+    scale: { mode: Scale.FIT, autoCenter: Scale.CENTER_BOTH },
+    scene,
+    audio: { noAudio: true },
+    banner: false,
+    input: { keyboard: false, windowEvents: false },
+    fps: { target: 60 },
+  })
+}

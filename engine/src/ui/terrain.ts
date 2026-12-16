@@ -1,0 +1,191 @@
+import { Math as PMath } from 'phaser'
+import type { Cell, Terrain } from '../contracts'
+
+export const terrainName: Record<Terrain, string> = {
+  '.': 'Бруківка',
+  '#': 'Будинок',
+  W: 'Віз',
+  B: 'Бочки',
+  T: 'Тюки',
+}
+
+export const radius = 40
+const spacing = Math.sqrt(3) * radius
+export function center({ q, r }: Cell) {
+  return new PMath.Vector2(65 + (q + r / 2) * spacing, 70 + r * 60)
+}
+export function vertices(x: number, y: number, size: number) {
+  return Array.from(
+    { length: 6 },
+    (_, i) =>
+      new PMath.Vector2(x + size * Math.sin((i * Math.PI) / 3), y - size * Math.cos((i * Math.PI) / 3)),
+  )
+}
+
+type Brush = CanvasRenderingContext2D
+
+function path(ctx: Brush, points: { x: number; y: number }[], color: string, stroke?: string) {
+  ctx.beginPath()
+  for (const p of points) ctx.lineTo(p.x, p.y)
+  ctx.closePath()
+  ctx.fillStyle = color
+  ctx.fill()
+  if (stroke) {
+    ctx.strokeStyle = stroke
+    ctx.stroke()
+  }
+}
+
+function masonry(ctx: Brush, lamp: boolean) {
+  const slab = (coords: number[], color: string) =>
+    path(
+      ctx,
+      Array.from({ length: coords.length / 2 }, (_, i) => ({ x: coords[2 * i], y: coords[2 * i + 1] })),
+      color,
+      '#0b1117',
+    )
+  ctx.lineWidth = 1.8
+  for (const y of [6, -6]) {
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 2; i++) {
+        const a = i * 15 * side,
+          b = (i + 1) * 15 * side,
+          t = y + 10 - i * 8
+        slab([a, t, b, t - 8, b, t + 4, a, t + 12], side > 0 ? '#24303b' : '#3c4854')
+      }
+    }
+  }
+  slab([-32, -10, 0, -29, 32, -10, 32, -4, 0, 14, -32, -4], '#56606a')
+  slab([-32, -10, 0, -29, 32, -10, 0, 8], '#394553')
+  for (const side of [-1, 1]) {
+    ctx.strokeStyle = '#242e38'
+    ctx.beginPath()
+    ctx.moveTo(16 * side, -19)
+    ctx.lineTo(-16 * side, -1)
+    ctx.stroke()
+    ctx.strokeStyle = '#69717b'
+    ctx.beginPath()
+    ctx.moveTo(0, -27)
+    ctx.lineTo(29 * side, -10)
+    ctx.stroke()
+  }
+  if (lamp) {
+    const glow = ctx.createRadialGradient(-12, 10, 1, -12, 10, 46)
+    glow.addColorStop(0, '#ffb43ac2')
+    glow.addColorStop(1, '#ff7b1300')
+    ctx.fillStyle = glow
+    ctx.fillRect(-59, -37, 94, 94)
+    ctx.fillStyle = '#643415'
+    ctx.fillRect(-18, 1, 12, 16)
+    ctx.fillStyle = '#f89e41'
+    ctx.fillRect(-16, 3, 8, 11)
+    ctx.fillStyle = '#ffed99'
+    ctx.fillRect(-15, 4, 5, 8)
+  }
+}
+
+function cargo(ctx: Brush, kind: Terrain) {
+  function block(x: number, y: number, w: number, h: number, color: string) {
+    ctx.fillStyle = color
+    ctx.fillRect(x, y, w, h)
+  }
+  ctx.shadowBlur = 9
+  ctx.shadowColor = '#000b'
+  ctx.shadowOffsetY = 5
+  block(-20, -12, 40, 28, '#171515')
+  ctx.shadowBlur = ctx.shadowOffsetY = 0
+  if (kind === 'B') {
+    for (const [x, y] of [
+      [-11, -6],
+      [10, 5],
+    ]) {
+      block(x - 13, y - 13, 26, 30, '#291d1b')
+      block(x - 11, y - 12, 22, 27, '#95633d')
+      for (const dx of [-7, 0, 8]) block(x + dx, y - 10, 2, 24, '#623b28')
+      for (const dy of [-6, 7]) block(x - 12, y + dy, 24, 4, '#373233')
+      ctx.beginPath()
+      ctx.ellipse(x, y - 12, 12, 6, 0, 0, Math.PI * 2)
+      ctx.fillStyle = '#c38b54'
+      ctx.fill()
+      ctx.strokeStyle = '#432e21'
+      ctx.stroke()
+      block(x - 7, y - 13, 14, 2, '#845737')
+    }
+    return
+  }
+  if (kind === 'W') {
+    ctx.rotate(0.16)
+    block(-20, -23, 40, 40, '#261c18')
+    block(-18, -21, 36, 36, '#91623d')
+    for (const x of [-1, 1]) {
+      block(10 * x - 2, 14, 4, 16, '#896041')
+      block(23 * x - 4, -14, 8, 25, '#211c19')
+      block(23 * x - 2, -12, 4, 20, '#936640')
+    }
+    ctx.translate(0, -5)
+    ctx.scale(0.75, 0.85)
+  } else ctx.rotate(-0.15)
+  block(-22, -16, 44, 32, '#31211f')
+  block(-20, -14, 40, 28, '#91603e')
+  block(-19, -14, 38, 8, '#c39360')
+  for (const y of [-3, 4, 10]) block(-19, y, 38, 2, '#74452d')
+  for (const x of [-12, 7]) {
+    block(x - 1, -15, 7, 30, '#563421')
+    block(x, -15, 4, 29, '#d8b476')
+    block(x, -14, 4, 7, '#f4d898')
+  }
+}
+
+// Нерухома місцевість малюється один раз у текстуру Phaser.
+export function paintTerrain(ctx: Brush, cells: Cell[]) {
+  ctx.textAlign = 'center'
+  ctx.font = '600 14px "IBM Plex Mono", monospace'
+  for (const [index, cell] of cells.entries()) {
+    const { x, y } = center(cell)
+    ctx.save()
+    ctx.translate(x, y)
+    const open = cell.terrain === '.'
+    const border = new Path2D()
+    for (const { x, y } of vertices(0, 0, radius - 0.4)) border.lineTo(x, y)
+    border.closePath()
+    ctx.fillStyle = open ? '#202b31' : '#141e24'
+    ctx.fill(border)
+    ctx.save()
+    ctx.clip(border)
+    for (let row = -4; row <= 3; row++)
+      for (let col = -2; col <= 2; col++) {
+        const level = (row * 13 + col * 7 + index * 19 + col * row * index) % 9
+        ctx.fillStyle = 'hsl(200 15% ' + (19 + level * 0.42) + '%)'
+        ctx.beginPath()
+        ctx.roundRect(col * 20 + (row % 2) * 10, row * 11, 19, 10, 2)
+        ctx.fill()
+      }
+    ctx.restore()
+    ctx.strokeStyle = '#556268'
+    ctx.lineWidth = 1.1
+    ctx.stroke(border)
+    ctx.restore()
+    ctx.fillStyle = '#91a09f'
+    if (cell.r === 0) ctx.fillText(cell.hex[0], x, 20)
+    if (cell.hex[0] === 'A') ctx.fillText(String(cell.r + 1), 14, y + 5)
+  }
+  for (const [i, cell] of cells.entries()) {
+    const { x, y } = center(cell)
+    ctx.save()
+    ctx.translate(x, y)
+    if (cell.terrain === '#') masonry(ctx, [1, 5, 9, 12, 22, 72, 83, 94].includes(i))
+    else if (cell.terrain !== '.') cargo(ctx, cell.terrain)
+    else {
+      ctx.fillStyle = '#88989b85'
+      ctx.fillRect(-1.5, -1.5, 3, 3)
+    }
+    if (i % 7 === 0 || i % 11 === 0) {
+      ctx.translate(i % 2 === 0 ? -17 : 15, i % 3 ? 19 : -13)
+      for (let n = 0; n < 6; n++) {
+        ctx.fillStyle = n % 2 ? '#536f55' : '#344f43'
+        ctx.fillRect(-7 + n * 3, (-n % 3) * 3, 3, 4 + (n % 3) * 3)
+      }
+    }
+    ctx.restore()
+  }
+}

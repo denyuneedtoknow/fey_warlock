@@ -20,6 +20,15 @@
   "proficiencyBonus": 2,
   "proficientSkills": [],
   "behavior": "keep_distance",
+  "inventory": {
+    "equipped": {"weapon": "gull", "offhand": "fang"},
+    "backpack": {}
+  },
+  "features": {
+    "overwatch": { "trigger": "target_enters_last_seen_hex", "cancelOn": ["moved", "attacked"] },
+    "retreat": { "mode": "check", "die": "1d20", "successMin": 11 },
+    "close_range_penalty": true
+  },
   "rage": {
     "trigger": "allies_dead",
     "comparison": "gte",
@@ -34,6 +43,7 @@
   "attacks": [
     {
       "id": "ranged",
+      "requiresItem": "gull",
       "kind": "ranged",
       "rangeFt": 80,
       "longRangeFt": 320,
@@ -44,6 +54,7 @@
     },
     {
       "id": "melee",
+      "requiresItem": "fang",
       "kind": "melee",
       "rangeFt": 5,
       "toHit": 5,

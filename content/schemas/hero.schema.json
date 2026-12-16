@@ -3,7 +3,7 @@
   "title": "Профіль героя для бойового прототипу",
   "type": "object",
   "additionalProperties": false,
-  "required": ["id", "name", "symbol", "status", "type", "size", "maxHp", "ac", "speedFt", "abilities", "proficiencyBonus", "proficientSkills", "proficientSaves", "passivePerception", "actions"],
+  "required": ["id", "name", "symbol", "status", "type", "size", "maxHp", "ac", "speedFt", "inventory", "abilities", "proficiencyBonus", "proficientSkills", "proficientSaves", "passivePerception", "actions"],
   "properties": {
     "$schema": { "type": "string" },
     "id": { "$ref": "#/$defs/id" },
@@ -18,6 +18,29 @@
     "maxHp": { "$ref": "#/$defs/positive" },
     "ac": { "$ref": "#/$defs/positive" },
     "speedFt": { "type": "integer", "minimum": 0 },
+    "inventory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["equipped", "backpack"],
+      "properties": {
+        "equipped": {
+          "type": "object",
+          "propertyNames": { "enum": ["head", "neck", "cape", "body", "pants", "boots", "gloves", "ring_l", "ring_r", "weapon", "offhand"] },
+          "additionalProperties": { "$ref": "#/$defs/id" }
+        },
+        "backpack": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/id" },
+          "additionalProperties": { "$ref": "#/$defs/positive" }
+        },
+        "coins": {
+          "type": "object",
+          "required": ["gold", "silver", "copper"],
+          "propertyNames": { "enum": ["gold", "silver", "copper"] },
+          "additionalProperties": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
     "abilities": {
       "type": "object",
       "required": ["str", "dex", "con", "int", "wis", "cha"],
@@ -33,6 +56,7 @@
       "required": ["ability", "toHit", "saveDc", "pactSlots", "slotLevel"],
       "additionalProperties": false,
       "properties": {
+        "requiresItem": { "$ref": "#/$defs/id" },
         "ability": { "$ref": "#/$defs/stat" },
         "toHit": { "type": "integer" },
         "saveDc": { "$ref": "#/$defs/positive" },
@@ -45,6 +69,18 @@
       "minProperties": 1,
       "propertyNames": { "$ref": "#/$defs/id" },
       "additionalProperties": { "$ref": "#/$defs/action" }
+    },
+    "itemActions": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "additionalProperties": {
+        "type": "object",
+        "$ref": "#/$defs/action",
+        "required": ["requiresItem"],
+        "if": { "properties": { "cost": { "const": "reaction" } } },
+        "then": { "required": ["trigger", "automatic"] },
+        "else": { "not": { "anyOf": [{ "required": ["trigger"] }, { "required": ["automatic"] }] } }
+      }
     },
     "passives": {
       "type": "object",
@@ -77,12 +113,20 @@
     "action": {
       "type": "object",
       "required": ["name", "kind", "cost", "rangeFt"],
+      "if": { "required": ["targeting"], "properties": { "targeting": { "const": "self" } } },
+      "then": { "properties": { "rangeFt": { "const": 0 } } },
+      "else": { "properties": { "rangeFt": { "$ref": "#/$defs/positive" } } },
       "additionalProperties": false,
       "properties": {
         "name": { "$ref": "#/$defs/text" },
         "kind": { "enum": ["cantrip", "spell", "attack", "skill"] },
         "cost": { "enum": ["action", "bonus_action", "reaction"] },
-        "rangeFt": { "$ref": "#/$defs/positive" },
+        "rangeFt": { "type": "integer", "minimum": 0 },
+        "requiresItem": { "$ref": "#/$defs/id" },
+        "trigger": { "const": "opportunity_attack" },
+        "automatic": { "type": "boolean" },
+        "consume": { "$ref": "#/$defs/positive" },
+        "healing": { "type": "string", "pattern": "^[1-9][0-9]*d[1-9][0-9]*([+][0-9]+)?$" },
         "toHit": { "type": "integer" },
         "damage": { "type": "string", "pattern": "^[1-9][0-9]*d[1-9][0-9]*([+-][0-9]+)?$" },
         "damageType": { "$ref": "#/$defs/id" },

@@ -3,7 +3,7 @@
   "title": "Базові дані суперника",
   "type": "object",
   "additionalProperties": false,
-  "required": ["id", "name", "symbol", "status", "type", "size", "maxHp", "ac", "speedFt", "abilities", "proficientSkills", "proficiencyBonus", "attacks", "behavior", "rage"],
+  "required": ["id", "name", "symbol", "status", "type", "size", "maxHp", "ac", "speedFt", "inventory", "abilities", "proficientSkills", "proficiencyBonus", "attacks", "behavior", "rage"],
   "properties": {
     "$schema": { "type": "string" },
     "id": { "$ref": "#/$defs/id" },
@@ -15,6 +15,29 @@
     "maxHp": { "$ref": "#/$defs/positive" },
     "ac": { "$ref": "#/$defs/positive" },
     "speedFt": { "type": "integer", "minimum": 0 },
+    "inventory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["equipped", "backpack"],
+      "properties": {
+        "equipped": {
+          "type": "object",
+          "propertyNames": { "enum": ["head", "neck", "cape", "body", "pants", "boots", "gloves", "ring_l", "ring_r", "weapon", "offhand"] },
+          "additionalProperties": { "$ref": "#/$defs/id" }
+        },
+        "backpack": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/id" },
+          "additionalProperties": { "$ref": "#/$defs/positive" }
+        },
+        "coins": {
+          "type": "object",
+          "required": ["gold", "silver", "copper"],
+          "propertyNames": { "enum": ["gold", "silver", "copper"] },
+          "additionalProperties": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
     "abilities": {
       "type": "object",
       "required": ["str", "dex", "con", "int", "wis", "cha"],
@@ -24,6 +47,72 @@
     "proficiencyBonus": { "$ref": "#/$defs/positive" },
     "proficientSkills": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/id" } },
     "behavior": { "enum": ["rush", "keep_distance", "avoid_hazards"] },
+    "features": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "dash": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["movementMultiplier", "usesPerTurn", "useOnOpening"],
+          "properties": {
+            "movementMultiplier": { "type": "number", "exclusiveMinimum": 1 },
+            "usesPerTurn": { "$ref": "#/$defs/positive" },
+            "useOnOpening": { "type": "boolean" }
+          }
+        },
+        "sneak_attack": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["sector", "attackCount"],
+          "properties": {
+            "sector": { "const": "rear" },
+            "attackCount": { "type": "integer", "minimum": 2 }
+          }
+        },
+        "retreat": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["mode"],
+              "properties": { "mode": { "const": "automatic" } }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["mode", "die", "successMin"],
+              "properties": {
+                "mode": { "const": "check" },
+                "die": { "const": "1d20" },
+                "successMin": { "type": "integer", "minimum": 2, "maximum": 20 }
+              }
+            }
+          ]
+        },
+        "flee": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["hpBelow"],
+          "properties": { "hpBelow": { "$ref": "#/$defs/positive" } }
+        },
+        "overwatch": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["trigger", "cancelOn"],
+          "properties": {
+            "trigger": { "const": "target_enters_last_seen_hex" },
+            "cancelOn": {
+              "type": "array",
+              "uniqueItems": true,
+              "minItems": 2,
+              "items": { "enum": ["moved", "attacked"] }
+            }
+          }
+        },
+        "close_range_penalty": { "type": "boolean" }
+      }
+    },
     "rage": {
       "type": ["object", "null"],
       "additionalProperties": false,
@@ -58,6 +147,7 @@
         "required": ["id", "kind", "rangeFt", "toHit", "toHitAbility", "damage", "damageType"],
         "properties": {
           "id": { "$ref": "#/$defs/id" },
+          "requiresItem": { "$ref": "#/$defs/id" },
           "kind": { "enum": ["melee", "ranged"] },
           "rangeFt": { "$ref": "#/$defs/positive" },
           "longRangeFt": { "$ref": "#/$defs/positive" },

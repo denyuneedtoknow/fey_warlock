@@ -1,7 +1,7 @@
 {
   "$schema": "../schemas/enemy.schema.json",
   "id": "cautious_fighter",
-  "name": "Обережний боєць",
+  "name": "Вбивця",
   "symbol": "c",
   "status": "draft",
   "type": "humanoid",
@@ -20,10 +20,20 @@
   "proficiencyBonus": 2,
   "proficientSkills": [],
   "behavior": "avoid_hazards",
+  "inventory": {
+    "equipped": {"weapon": "wave"},
+    "backpack": {}
+  },
+  "features": {
+    "sneak_attack": { "sector": "rear", "attackCount": 2 },
+    "retreat": { "mode": "automatic" },
+    "flee": { "hpBelow": 2 }
+  },
   "rage": null,
   "attacks": [
     {
       "id": "melee",
+      "requiresItem": "wave",
       "kind": "melee",
       "rangeFt": 5,
       "toHit": 4,

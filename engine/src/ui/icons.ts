@@ -1,0 +1,18 @@
+const paths = {
+  reset: '<path d="M3 4v6h6M4 10a8.5 8.5 0 1 1 1 7"/>',
+  book: '<path d="M12 6Q8 3 2 5v15q6-2 10 1 4-3 10-1V5q-6-2-10 1v15M5 9h4m-4 4h4m6-4h4m-4 4h4"/>',
+  cross: '<path d="m6 6 12 12m0-12L6 18"/>',
+  pin: '<path d="M19 10c0 5-7 12-7 12S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2"/>',
+  check: '<path d="m4 12 5 5 11-11"/>',
+  arrow: '<path d="m9 5 7 7-7 7"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v.5"/>',
+  party: '<path d="M12 2Q8 6 3 6v6q0 5 9 10 9-5 9-10V6q-5 0-9-4Z"/><path d="m12 7 2 4-2 5-2-5Z"/>',
+  skull:
+    '<path d="M8 20v-3a8 8 0 1 1 8 0v3H8ZM12 18v2"/><circle cx="8.5" cy="11" r="1.2"/><circle cx="15.5" cy="11" r="1.2"/>',
+  move: '<path d="M4 14Q2 9 3 6t4-3q4 0 3 6l-1 4-5 1ZM5 17l4-1v2q-2 3-4-1ZM15 16l-1-4q-1-6 3-6t4 6l-1 5-5-1ZM15 19l4 1q-3 4-4-1Z"/>',
+  heart: '<path fill="currentColor" d="M12 21 3 12C-3 4 7 0 12 7 17 0 27 4 21 12Z"/>',
+  sun: '<circle cx="12" cy="12" r="5"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/>',
+  log: '<path d="M6 17V6a3 3 0 1 1 6 0h9a3 3 0 0 0-3-3H9m9 3v12a3 3 0 0 1-3 3H5a3 3 0 0 1-3-4h10a3 3 0 0 0 3 4M9 10h6m-6 3h4"/>',
+}
+export const icon = (name: keyof typeof paths) =>
+  `<svg class="icon" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none" aria-hidden="true">${paths[name]}</svg>`

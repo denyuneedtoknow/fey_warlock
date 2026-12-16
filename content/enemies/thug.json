@@ -20,6 +20,13 @@
   "proficiencyBonus": 2,
   "proficientSkills": [],
   "behavior": "rush",
+  "inventory": {
+    "equipped": {"weapon": "rumble"},
+    "backpack": {}
+  },
+  "features": {
+    "dash": { "movementMultiplier": 1.5, "usesPerTurn": 1, "useOnOpening": true }
+  },
   "rage": {
     "trigger": "hp_lost",
     "comparison": "gt",
@@ -34,6 +41,7 @@
   "attacks": [
     {
       "id": "melee",
+      "requiresItem": "rumble",
       "kind": "melee",
       "rangeFt": 5,
       "toHit": 4,

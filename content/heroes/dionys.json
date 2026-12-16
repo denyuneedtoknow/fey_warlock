@@ -32,7 +32,53 @@
     "cha"
   ],
   "passivePerception": 10,
+  "inventory": {
+    "equipped": {
+      "head": "necromancy_helm",
+      "neck": "aelaris_charm",
+      "cape": "thorn_cloak",
+      "body": "elven_leather",
+      "ring_l": "dark_pact_ring",
+      "ring_r": "pact_seal",
+      "weapon": "battle_staff",
+      "offhand": "cold_iron_dagger"
+    },
+    "backpack": {
+      "protection_brooch": 1,
+      "pelor_amulet": 1,
+      "silver_dagger": 1,
+      "moonstone_fragment": 1,
+      "shadow_lord_staff": 1,
+      "healing_potion": 4,
+      "holy_water": 2,
+      "protection_scroll": 2,
+      "lesser_restoration_scroll": 1,
+      "dispel_magic_scroll": 1,
+      "revivify_scroll": 1,
+      "shadow_moss": 1,
+      "shimmering_petals": 2,
+      "crocodile_fangs": 2,
+      "crocodile_hide": 1,
+      "rubies": 3,
+      "edrin_journal": 1,
+      "olvin_journal": 1,
+      "planar_borders": 1,
+      "silvanus_chronicle": 1,
+      "delimbiyr_herbal": 1,
+      "rose_grimoire": 1,
+      "rations": 1,
+      "rope": 1,
+      "torch": 2,
+      "incense": 1
+    },
+    "coins": {
+      "gold": 774,
+      "silver": 3,
+      "copper": 0
+    }
+  },
   "spellcasting": {
+    "requiresItem": "pact_seal",
     "ability": "cha",
     "toHit": 6,
     "saveDc": 14,
@@ -105,7 +151,42 @@
       "slotCost": 0
     }
   },
+  "itemActions": {
+    "dagger_opportunity": {
+      "name": "Удар кинджалом",
+      "requiresItem": "cold_iron_dagger",
+      "kind": "attack",
+      "cost": "reaction",
+      "trigger": "opportunity_attack",
+      "automatic": true,
+      "rangeFt": 5,
+      "toHit": 4,
+      "damage": "1d4+1",
+      "damageType": "piercing"
+    },
+    "staff_strike": {
+      "name": "Удар посохом",
+      "requiresItem": "battle_staff",
+      "kind": "attack",
+      "cost": "action",
+      "rangeFt": 5,
+      "toHit": 2,
+      "damage": "1d6",
+      "damageType": "bludgeoning"
+    },
+    "drink_healing_potion": {
+      "name": "Випити зілля",
+      "requiresItem": "healing_potion",
+      "kind": "skill",
+      "cost": "action",
+      "targeting": "self",
+      "rangeFt": 0,
+      "consume": 1,
+      "healing": "2d4+2"
+    }
+  },
   "deferred": {
+    "thorn_barrier": "Терновий Бар’єр",
     "guidance": "Керівництво",
     "mage_hand": "Магічна Рука",
     "druidcraft": "Друїдське Чаклунство",

@@ -24,6 +24,7 @@
   ],
   "proficientSaves": [],
   "passivePerception": 13,
+  "inventory": { "equipped": {}, "backpack": {} },
   "actions": {
     "bite": {
       "name": "Укус",

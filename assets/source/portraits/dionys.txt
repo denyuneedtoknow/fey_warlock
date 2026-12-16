@@ -1,0 +1,46 @@
+bg 0d1524 211d38 363057
+m 51846d
+n 99e48a
+o 294b50
+x 0d0b1c
+l d4afff
+p 9c70da
+s 6944a8
+d 432975
+u 291949
+v 201d33
+h 453756
+k 765067
+a 8f4b52
+b c7705a
+c eea474
+f ffda98
+e 66ffca
+y ffec96
+g f0a640
+r 955028
+
+.
+         xxxxxxx
+       xxpplpppsxx
+ p    xlpppppsssdsx  p
+     xlpssssdduuspsx
+    xlpssdduxxxxudpsx
+    xpssduxxhhvhhxdsx
+   xpssdxxhhvvxxvvxdu
+   xlssuxvhvvxvvxhvxx
+   xpsdxvhvxxbcfxcvxx
+slspsduxhvxhbcccffcxux
+ sxpsduxvxaxxxabcxxxx
+  xlsduxvxaafexbcceex
+  xpsduxvxabbbcacfbcx
+   xsduxvxabcccbaffx
+   xsdduxxvbabcbcbcx
+    xddduxvaaaaxxxax
+    xlsddxxvvhkaacx
+   xlpssuduxvvaaaaxl
+  xlmsddxxdduxxxxxdx
+ xlpmnduunmdsdduvvxpx
+xlpssonmmogxspsdduddsx
+ppssduxmmyyrxdpsduddsdx
+sddduuonxgrxxuddsssdudx
