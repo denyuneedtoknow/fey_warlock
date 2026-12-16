@@ -3,8 +3,7 @@ import { session } from '../../src/app'
 import { loadContent } from '../../src/content'
 
 test('підтверджує тільки обраний маршрут і не повторює команду', () => {
-  const game = session(loadContent())
-  game.selectHero('shyp_1')
+  const game = session(loadContent(), () => 10)
   const start = game.view
   game.plan('J5')
   expect(game.path).toEqual(['D6', 'E6', 'F6', 'G6', 'H6', 'I6', 'J5'])
@@ -26,19 +25,18 @@ test('підтверджує тільки обраний маршрут і не 
   expect(game.view).toBe(end)
 })
 
-test('вибір іншого героя або нової спроби скидає прогноз', () => {
-  const game = session(loadContent())
-  game.selectHero('shyp_1')
+test('початок іншого ходу або нової спроби скидає прогноз', () => {
+  const game = session(loadContent(), () => 10)
   game.plan('J5')
-  game.selectHero('dionys_1')
+  game.endTurn()
   expect(game.path).toBeUndefined()
   expect(game.plan('C4')).toBeTruthy()
   game.plan('B4')
   game.confirm()
-  game.selectHero('shyp_1')
+  game.endTurn()
   game.plan('D6')
   game.reset()
-  expect(game.view.active).toBeUndefined()
+  expect(game.view.active?.instanceId).toBe('shyp_1')
   expect(game.path).toBeUndefined()
   expect(game.view.participants.map((u) => u.hex)).toEqual(['B5', 'C6', 'I5', 'H4', 'L5'])
 })

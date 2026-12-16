@@ -10,7 +10,7 @@ const resolution = 2
 type InputHandlers = {
   point: (hex?: Hex) => void
   pick: (hex: Hex) => void
-  cancel: () => void
+  rightClick: (hex: Hex) => void
 }
 
 export class Alley extends Scene {
@@ -19,6 +19,7 @@ export class Alley extends Scene {
   private steps?: GameObjects.Text
   private tokens = new Map<string, GameObjects.Container>()
   private view: View
+  private aiming = false
   private target?: Hex
   private positions: Map<Hex, ReturnType<typeof center>>
 
@@ -52,13 +53,13 @@ export class Alley extends Scene {
         .on('pointerout', () => this.handlers.point())
         .on('pointerdown', (p: Input.Pointer) => {
           if (p.event.target !== this.game.canvas) return
-          if (p.rightButtonDown()) this.handlers.cancel()
+          if (p.rightButtonDown()) this.handlers.rightClick(hex)
           else if (p.leftButtonDown()) this.handlers.pick(hex)
         })
     }
     this.input.mouse?.disableContextMenu()
     this.input.on('gameout', () => this.handlers.point())
-    this.draw(this.view)
+    this.draw(this.view, undefined, this.aiming)
     this.trace(this.target)
   }
 
@@ -72,7 +73,6 @@ export class Alley extends Scene {
     if (selected) {
       g.fillStyle(color, 0.15).fillCircle(0, 0, 33)
       g.lineStyle(1.6, color).strokePoints(vertices(0, 0, 37), true)
-      g.fillStyle(color).fillTriangle(-7, -38, 7, -38, 0, -29)
     }
     g.fillStyle(disc).fillCircle(0, 0, 24)
     g.lineStyle(2.5, color).strokeCircle(0, 0, 24)
@@ -94,18 +94,36 @@ export class Alley extends Scene {
     return token.add([g, arrow, glyph]).setScale(resolution)
   }
 
-  draw(view: View, path?: Hex[]) {
+  draw(view: View, path?: Hex[], aiming = false) {
+    this.aiming = aiming
     this.view = view
     if (!this.overlay) return
     const bg = this.overlay.clear()
-    for (const hex of view.routes.keys()) {
-      const { x, y } = this.positions.get(hex)!
-      bg.fillStyle(0x388c78, 0.34).fillPoints(vertices(x, y, 39), true)
-      bg.lineStyle(1.3, 0x68ba9f, 0.55).strokePoints(vertices(x, y, 39), true)
-      bg.fillStyle(0x86c6ad, 0.8).fillCircle(x, y, 2)
+    if (aiming) {
+      for (const shot of view.blast?.shots.values() ?? []) {
+        const enemy = view.participants.find((u) => u.instanceId === shot.targetId)!
+        const { x, y } = this.positions.get(enemy.hex)!
+        bg.fillStyle(0xc476eb, 0.27).fillPoints(vertices(x, y, 39), true)
+        bg.lineStyle(2, 0xe8b7ff).strokePoints(vertices(x, y, 38), true)
+      }
+    } else {
+      for (const hex of view.routes.keys()) {
+        const { x, y } = this.positions.get(hex)!
+        bg.fillStyle(0x388c78, 0.34).fillPoints(vertices(x, y, 39), true)
+        bg.lineStyle(1.3, 0x68ba9f, 0.55).strokePoints(vertices(x, y, 39), true)
+        bg.fillStyle(0x86c6ad, 0.8).fillCircle(x, y, 2)
+      }
     }
     for (const unit of view.participants) {
       const prev = this.tokens.get(unit.instanceId)
+      if (!unit.hp) {
+        if (prev) {
+          this.tweens.killTweensOf(prev)
+          prev.destroy()
+          this.tokens.delete(unit.instanceId)
+        }
+        continue
+      }
       const { x, y } = this.positions.get(unit.hex)!
       const token = this.marker(unit)
       this.tokens.set(unit.instanceId, token)
@@ -138,6 +156,19 @@ export class Alley extends Scene {
     this.steps.setVisible(false)
     if (!hex) return
     const end = this.positions.get(hex)!
+    if (this.aiming && this.view.active) {
+      const target = this.view.participants.find((u) => u.hp && u.hex === hex)
+      const shot = target && this.view.blast?.shots.get(target.instanceId)
+      g.lineStyle(2.5, shot ? 0xffda84 : 0x94a6a9).strokePoints(vertices(end.x, end.y, 38), true)
+      if (!shot) return
+      g.lineStyle(2, 0xf6daff).strokePoints([this.positions.get(this.view.active.hex)!, end], false)
+      for (const dest of shot.push) {
+        const p = this.positions.get(dest)!
+        g.lineStyle(2, 0xffda84).strokePoints(vertices(p.x, p.y, 35), true)
+        g.fillStyle(0xffda84).fillCircle(p.x, p.y, 5)
+      }
+      return
+    }
     const path = this.view.routes.get(hex)
     const tint = path ? 0xffda84 : 0xb7c6c8
     g.fillStyle(tint, 0.14).fillPoints(vertices(end.x, end.y, 38), true)

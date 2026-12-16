@@ -104,6 +104,19 @@ function checkProfile(file: string, profile: SourceProfile, items: Record<string
     throw new ContentError(file, 'ac', 'armor', 'захист не збігається із сумою ефектів спорядження')
   }
   item(profile.spellcasting?.requiresItem, 'spellcasting.requiresItem')
+  const blast = profile.actions?.eldritch_blast
+  if (
+    blast &&
+    (profile.spellcasting?.ability !== 'cha' ||
+      blast.toHit !== Math.floor((profile.abilities.cha - 10) / 2) + profile.proficiencyBonus)
+  ) {
+    throw new ContentError(
+      file,
+      'actions.eldritch_blast.toHit',
+      'attack_bonus',
+      'Потрібна сума модифікатора Харизми й майстерності',
+    )
+  }
   for (const group of ['actions', 'itemActions'] as const) {
     for (const [key, action] of Object.entries(profile[group] ?? {})) {
       item(action.requiresItem, `${group}.${key}.requiresItem`)

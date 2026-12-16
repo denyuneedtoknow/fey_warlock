@@ -9,8 +9,12 @@ const shyp = 'shyp_1'
 const dionys = 'dionys_1'
 const toJ5 = ['D6', 'E6', 'F6', 'G6', 'H6', 'I6', 'J5']
 
-function select({ attemptId, revision }: Battle, actorId: string): Command {
-  return { type: 'selectHero', actorId, attemptId, revision }
+function startWith(actorId = shyp, attemptId = 1) {
+  return createBattle(content, actorId === shyp ? [1, 20, 1, 1, 1] : [20, 1, 1, 1, 1], attemptId)
+}
+
+function end({ attemptId, revision, activeId }: Battle, actorId = activeId!): Command {
+  return { type: 'endTurn', actorId, attemptId, revision }
 }
 
 function move({ attemptId, revision, activeId }: Battle, path: Hex[]): Command {
@@ -34,10 +38,10 @@ function reject(state: Battle, command: Command) {
 }
 
 describe('Солоний провулок', () => {
-  it('відтворює старт і дозволяє вибирати лише живих героїв', () => {
-    const state = createBattle(content)
-    expect(state).toMatchObject({ attemptId: 1, revision: 0, activeId: null })
-    expect(reachable(state).size).toBe(0)
+  it('відтворює старт і дає хід лише активному живому герою', () => {
+    const state = startWith()
+    expect(state).toMatchObject({ attemptId: 1, revision: 0, activeId: shyp })
+    expect(reachable(state).size).toBeGreaterThan(0)
     expect(Object.keys(state.units)).toHaveLength(5)
     for (const spawn of content.spawns) {
       const profile = content.profiles[spawn.profileId]
@@ -48,11 +52,11 @@ describe('Солоний провулок', () => {
         actionAvailable: true,
       })
     }
-    reject(state, select(state, 'thug_1'))
-    reject(state, select(state, 'unknown'))
+    reject(state, end(state, 'thug_1'))
+    reject(state, end(state, 'unknown'))
     state.units[shyp].hp = 0
-    reject(state, select(state, shyp))
-    expect(createBattle(content).units[shyp].hp).toBe(22)
+    reject(state, end(state, shyp))
+    expect(startWith().units[shyp].hp).toBe(22)
   })
 
   it('рахує шість напрямів у зміщених рядах і відсікає край поля', () => {
@@ -66,8 +70,7 @@ describe('Солоний провулок', () => {
   })
 
   it('дозволяє скасувати прогноз, пройти C6 → J5 і витратити останній крок на J6', () => {
-    const start = createBattle(content)
-    const state = commit(start, select(start, shyp))
+    const state = startWith()
     const before = structuredClone(state)
     const paths = reachable(state)
     expect(paths.get('J5')).toEqual(toJ5)
@@ -92,14 +95,13 @@ describe('Солоний провулок', () => {
     })
     expect(reachable(atJ6).size).toBe(0)
     reject(atJ6, move(atJ6, ['J5']))
-    for (const id of Object.keys(start.units)) {
-      if (id !== shyp) expect(atJ6.units[id]).toEqual(start.units[id])
+    for (const id of Object.keys(state.units)) {
+      if (id !== shyp) expect(atJ6.units[id]).toEqual(state.units[id])
     }
   })
 
   it('зберігає окремі запаси руху й блокує команди з іншої ревізії чи спроби', () => {
-    const start = createBattle(content)
-    const state = commit(start, select(start, dionys))
+    const state = startWith(dionys)
     expect(reachable(state).get('B4')).toEqual(['B4'])
     expect(reachable(state).has('C4')).toBe(false)
     reject(state, move(state, ['B4', 'C4']))
@@ -107,18 +109,17 @@ describe('Солоний провулок', () => {
     const firstStep = move(state, ['B4'])
     const moved = commit(state, firstStep)
     reject(moved, firstStep)
-    const restarted = createBattle(content, 2)
-    reject(commit(restarted, select(restarted, dionys)), firstStep)
-    const switched = commit(moved, select(moved, shyp))
+    const restarted = startWith(dionys, 2)
+    reject(restarted, firstStep)
+    const switched = commit(moved, end(moved))
     expect(switched.units[shyp].movementFt).toBe(40)
-    const back = commit(switched, select(switched, dionys))
-    expect(back.units[dionys]).toMatchObject({ hex: 'B4', movementFt: 25, facing: 5 })
+    const back = commit(switched, end(switched))
+    expect(back.units[dionys]).toMatchObject({ hex: 'B4', movementFt: 30, facing: 5 })
   })
 
   it('дозволяє проходити крізь союзника, але забороняє зупинку на його гексі', () => {
-    const start = createBattle(content)
-    start.units[dionys].hex = 'D6'
-    const state = commit(start, select(start, shyp))
+    const state = startWith()
+    state.units[dionys].hex = 'D6'
     const paths = reachable(state)
     expect(paths.has('D6')).toBe(false)
     expect(paths.get('E6')).toEqual(['D6', 'E6'])
@@ -127,8 +128,7 @@ describe('Солоний провулок', () => {
   })
 
   it('відхиляє порожній шлях, стрибки, петлі, вихід за поле, ворога й перевитрату руху', () => {
-    const start = createBattle(content)
-    const state = commit(start, select(start, shyp))
+    const state = startWith()
     for (const path of [
       [],
       ['E6'],
@@ -142,9 +142,8 @@ describe('Солоний провулок', () => {
   })
 
   it('виконує кожен запропонований шлях за прогнозованою ціною', () => {
-    const start = createBattle(content)
     for (const id of [dionys, shyp]) {
-      const state = commit(start, select(start, id))
+      const state = startWith(id)
       for (const [end, path] of reachable(state)) {
         const command = move(state, path)
         const costFt = path.length * 5

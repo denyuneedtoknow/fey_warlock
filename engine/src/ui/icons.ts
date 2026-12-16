@@ -1,4 +1,7 @@
 const paths = {
+  dice: '<path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M8 14v1m8 1v1m1-5v1M12 6v1"/>',
+  blast:
+    '<path d="m4 20 9-9m-3-3L2 16m6 6 8-8m0-12 1.6 4.4L22 8l-4.4 1.6L16 14l-1.6-4.4L10 8l4.4-1.6z"/>',
   reset: '<path d="M3 4v6h6M4 10a8.5 8.5 0 1 1 1 7"/>',
   book: '<path d="M12 6Q8 3 2 5v15q6-2 10 1 4-3 10-1V5q-6-2-10 1v15M5 9h4m-4 4h4m6-4h4m-4 4h4"/>',
   cross: '<path d="m6 6 12 12m0-12L6 18"/>',

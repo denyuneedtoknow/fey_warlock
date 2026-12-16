@@ -31,8 +31,11 @@ describe('Солоний провулок', () => {
       ['enemies', 'archer_1', 'a', 'L5', 3],
     ])
     expect(Object.keys(profiles.dionys.inventory.equipped)).toHaveLength(8)
-    expect(Object.keys(profiles.dionys.inventory.backpack)).toHaveLength(26)
-    expect(profiles.dionys.inventory.backpack.healing_potion).toBe(4)
+    expect(profiles.dionys.inventory.backpack).toEqual({
+      silver_dagger: 1,
+      shadow_lord_staff: 1,
+      healing_potion: 4,
+    })
     expect(items[profiles.dionys.inventory.equipped.head].name).toBe('Шолом Захисту від Некромантії')
     expect(profiles.shyp.inventory).toEqual({ equipped: {}, backpack: {} })
   })

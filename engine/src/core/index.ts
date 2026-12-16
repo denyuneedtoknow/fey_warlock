@@ -1,7 +1,9 @@
+import { applyBlast, blastError } from './blast'
 import type { Battle, Cell, Command, Content, Hex, Preview, Result, Unit } from '../contracts'
-import { direction, neighbors } from './hex'
+import { direction, neighbors, facingToward } from './hex'
+import { advance, initiative } from './initiative'
 
-export function createBattle(content: Content, attemptId = 1): Battle {
+export function createBattle(content: Content, rolls: readonly number[], attemptId = 1): Battle {
   const units: Record<string, Unit> = {}
   for (const spawn of content.spawns) {
     const profile = content.profiles[spawn.profileId]
@@ -12,11 +14,24 @@ export function createBattle(content: Content, attemptId = 1): Battle {
       actionAvailable: true,
     }
   }
-  return { content, units, attemptId, revision: 0, activeId: null }
+  return advance({
+    content,
+    units,
+    attemptId,
+    revision: 0,
+    activeId: null,
+    round: 1,
+    order: initiative(content, rolls),
+    skipped: [],
+  })
 }
 
 function occupancy(state: Battle) {
-  return new Map(Object.values(state.units).map((unit) => [unit.hex, unit]))
+  return new Map(
+    Object.values(state.units)
+      .filter((u) => u.hp > 0)
+      .map((unit) => [unit.hex, unit]),
+  )
 }
 
 function blocked(cell: Cell, actor: Unit, occupant?: Unit): string | undefined {
@@ -26,7 +41,7 @@ function blocked(cell: Cell, actor: Unit, occupant?: Unit): string | undefined {
 
 export function reachable(state: Battle): Map<Hex, Hex[]> {
   const paths = new Map<Hex, Hex[]>()
-  if (!state.activeId) return paths
+  if (!state.activeId || state.cast) return paths
   const actor = state.units[state.activeId]
   if (!actor || actor.side !== 'heroes' || actor.hp <= 0) return paths
 
@@ -58,9 +73,20 @@ export function preview(state: Battle, command: Command): Preview {
   if (!actor || actor.side !== 'heroes' || actor.hp <= 0) {
     return { ok: false, reason: 'Вибери активного героя.' }
   }
-  if (command.type === 'selectHero') return { ok: true, path: [], costFt: 0 }
   if (state.activeId !== actor.instanceId) {
-    return { ok: false, reason: 'Спочатку вибери цього героя.' }
+    return { ok: false, reason: 'Зараз хід іншого героя.' }
+  }
+  if (command.type === 'blast') {
+    const reason = blastError(state, command.choice)
+    return reason ? { ok: false, reason } : { ok: true, path: [], costFt: 0 }
+  }
+  if (state.cast) return { ok: false, reason: 'Завершіть Потойбічний Постріл.' }
+  if (command.type === 'endTurn') return { ok: true, path: [], costFt: 0 }
+  if (command.type === 'face') {
+    const cells = state.content.cells
+    if (!Object.hasOwn(cells, command.target) || command.target === actor.hex)
+      return { ok: false, reason: 'Вкажіть інший гекс для повороту.' }
+    return { ok: true, path: [], costFt: 0 }
   }
   const { path } = command
   if (!Array.isArray(path) || !path.length) {
@@ -97,7 +123,15 @@ export function apply(state: Battle, command: Command): Result {
   if (!plan.ok) return { ok: false, state, reason: plan.reason }
 
   const { actorId } = command
-  const next = { ...state, revision: state.revision + 1, activeId: actorId }
+  const next: Battle = { ...state, revision: state.revision + 1, skipped: [], lastRoll: undefined }
+  if (command.type === 'blast') return { ok: true, state: applyBlast(next, command.choice) }
+  if (command.type === 'endTurn') return { ok: true, state: advance(next) }
+  if (command.type === 'face') {
+    const { cells } = state.content
+    const actor = state.units[actorId]
+    const facing = facingToward(cells[actor.hex], cells[command.target])
+    next.units = { ...state.units, [actorId]: { ...actor, facing } }
+  }
   if (command.type === 'move') {
     const actor = state.units[actorId]
     const { cells } = state.content

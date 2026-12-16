@@ -15,7 +15,7 @@ const roles: Record<string, string> = {
   cautious_fighter: 'Напад із тилу',
   archer: 'Дальній бій',
 }
-const facing = ['→', '↘', '↙', '←', '↖', '↗']
+export const facing = ['→', '↘', '↙', '←', '↖', '↗']
 export function escape(value: string) {
   return value
     .replaceAll('&', '&amp;')
@@ -33,20 +33,28 @@ export function layout(name: string) {
     <div class="brand"><img src="${crest}" alt=""/>Fey Warlock</div>
     <span class="filigree"></span>
     <nav aria-label="Меню гри">
+      <button data-click="dice" title="Кубики" aria-label="Кубики">${icon('dice')}<span>Кубики</span></button>
       <button data-click="help" title="Керування" aria-label="Керування">${icon('book')}<span>Керування</span></button>
       <button data-click="reset" title="Спочатку" aria-label="Спочатку">${icon('reset')}<span>Спочатку</span></button>
     </nav></div></header>
     <main class="wrap">
       <div class="title">
         <div><div class="eyebrow">${icon('pin')}Невервінтер</div><h1>${escape(name.split('·').at(-1)!.trim())}</h1></div>
-        <div class="phase"><span>Раунд <b>01</b></span><strong>${icon('sun')} Хід героїв</strong></div>
+        <div class="phase"><span>Раунд <b id="round"></b></span>
+        <button id="turns" data-click="initiative" aria-haspopup="dialog"></button></div>
       </div>
       <div class="battle">
         <section class="arena" aria-label="Поле бою">
           <div class="frame"><div id="board" tabindex="0" role="application" aria-label="Поле бою. Стрілками оберіть гекс, Enter — перегляд маршруту."></div></div>
           <div class="bar">
             <div id="movement"></div>
-            <div class="prompt" id="prompt" aria-live="polite"></div>
+            <div class="tools">
+              <div id="save" role="status" hidden></div>
+              <button id="spell" data-click="spell" hidden>${icon('blast')}Потойбічний Постріл</button>
+              <div class="prompt" id="prompt" aria-live="polite"></div>
+            </div>
+            <button id="stop" data-click="stop" hidden></button>
+            <button id="end" data-click="end" class="primary">Завершити хід</button>
             <div id="buttons" hidden>
               <button data-click="cancel" aria-label="Скасувати" title="Скасувати (Esc)">${icon('cross')}</button>
               <button data-click="confirm" class="primary">${icon('check')} Підтвердити</button>
@@ -66,6 +74,12 @@ export function layout(name: string) {
     <dialog aria-labelledby="dialog-title"></dialog>`
 }
 
+export function condition(unit: Participant) {
+  if (!unit.hp) return 'Вибув'
+  if (unit.hp === unit.profile.maxHp) return 'Неушкоджений'
+  return unit.hp * 2 <= unit.profile.maxHp ? 'Тяжко поранений' : 'Поранений'
+}
+
 export function member(unit: Participant, active: boolean) {
   const p = unit.profile
   const name = escape(p.name)
@@ -74,10 +88,10 @@ export function member(unit: Participant, active: boolean) {
   const info = `<button data-detail="${id}" aria-label="Картка · ${name}" title="Картка · ${name}">${icon('info')}</button>`
   const hp = `<span class="hp">${icon('heart')}${unit.hp} / ${p.maxHp}<span class="hp-line"><i style="width:${(100 * unit.hp) / p.maxHp}%"></i></span></span>`
   return `<div class="member ${active ? 'active' : ''}">
-    <button ${hero ? `data-hero="${id}" aria-pressed="${active}"` : `data-detail="${id}"`} aria-label="${hero ? 'Обрати героя' : 'Картка'} · ${name}">
+    <button data-detail="${id}" aria-current="${active}" aria-label="Оглянути · ${name}">
       ${portrait(unit)}
       <span class="summary"><span class="name">${name} <small>${unit.hex}</small></span>
-        ${hero ? hp : `<span class="role">${roles[p.id]}</span>`}
+        ${hero ? hp : `<span class="role">${unit.hp === p.maxHp ? roles[p.id] : condition(unit)}</span>`}
       </span>
       ${hero ? '' : icon('arrow')}
     </button>
@@ -96,8 +110,8 @@ export function card(unit: Participant, view: View) {
   const p = unit.profile
   const things = Object.values(p.inventory.equipped).map((id) => {
     const item = view.items[id]
+    if (unit.side === 'enemies') return escape(item.visibleName ?? 'Невідомий предмет')
     const name = escape(item.name)
-    if (unit.side === 'enemies') return name
     if (item.acBonus) return name + ' · +' + item.acBonus + ' AC'
     if (item.baseAc) return name + ' · AC ' + item.baseAc
     if (item.saveBonus) return name + ' · +' + item.saveBonus + ' до ряткидків'
@@ -107,7 +121,8 @@ export function card(unit: Participant, view: View) {
     values.length ? `<h3>${title}</h3><ul>${values.map((v) => '<li>' + v + '</li>').join('')}</ul>` : ''
   const gear = section('Споряджено', things.length ? things : ['Без спорядження'])
   const bio = `<div class="bio ${unit.side === 'enemies' ? 'enemy' : ''}">${portrait(unit)}<div><b>${roles[p.id]}</b><p>${unit.hex} · Погляд ${facing[unit.facing]}</p></div></div>`
-  if (unit.side === 'enemies') return bio + '<p>Неушкоджений</p>' + section('Видиме спорядження', things)
+  if (unit.side === 'enemies')
+    return bio + '<p>' + condition(unit) + '</p>' + section('Видиме спорядження', things)
   const stats = [
     ['СИЛ', 'str'],
     ['СПР', 'dex'],
@@ -137,9 +152,36 @@ export function card(unit: Participant, view: View) {
   )
 }
 
-export const help = `<p>Це перевірка руху. Можна переміщати обох героїв і переглядати картки. Атаки й ходи ворогів з’являться пізніше.</p>
-  <h3>Переміщення</h3>
-  <p>Виберіть героя на полі чи в загоні. Натисніть на підсвічений гекс, перевірте маршрут і підтвердьте рух. Зелений колір показує доступні гекси, число в кінці шляху — кількість кроків.</p>
-  <p>Спробуйте провести Шипа з C6 на J5. Після цього йому вистачить руху до J6.</p>
+export function turnOrder(view: View) {
+  const entries = view.order
+    .filter((e) => view.participants.some((u) => u.instanceId === e.actorId && u.hp > 0))
+    .map(({ actorId, roll, modifier, total }) => {
+      const unit = view.participants.find((u) => u.instanceId === actorId)!
+      const formula = `${roll} ${modifier < 0 ? '−' : '+'} ${Math.abs(modifier)} = ${total}`
+      const label = unit.profile.name + ' · ' + formula
+      const current = unit === view.active
+      return {
+        label,
+        token: `<span class="turn ${unit.side}" aria-current="${current}" title="${escape(label)}" aria-label="${escape(label)}"><b>${escape(unit.profile.symbol)}</b>${total}</span>`,
+        row: `<li aria-current="${current}">${escape(unit.profile.name)}${current ? ' · хід' : ''}<b>${formula}</b></li>`,
+      }
+    })
+  return {
+    strip: '<span>Ініціатива</span>' + entries.map((e) => e.token).join(''),
+    summary: entries.map((e) => e.label).join(', '),
+    details: `<p>1d20 + модифікатор Спритності. Черга діє до кінця бою.</p>
+      <ol class="rolls">${entries.map((e) => e.row).join('')}</ol>
+      <p>Поки що вороги автоматично пропускають хід.</p>`,
+  }
+}
+
+export const help = `<p>На початку бою кожен кидає 1d20 і додає модифікатор Спритності. Натисніть «Ініціатива», щоб переглянути кидки. Вороги поки пропускають ходи.</p>
+  <h3>Хід героя</h3>
+  <p>Золотий контур позначає героя, який ходить. Ліва кнопка на підсвіченому гексі показує маршрут. Підтвердьте рух або скасуйте його правою кнопкою чи Esc.</p>
+  <p>Права кнопка на іншому гексі повертає героя в його бік без витрати руху й дії. Трикутник показує напрям погляду. Після руху герой дивиться в напрямі останнього кроку.</p>
+  <p>Натисніть «Завершити хід», щоб передати хід наступному учаснику. Натискання на персонажа відкриває його картку.</p>
+  <h3>Потойбічний Постріл</h3>
+  <p>На ході Діоніса натисніть «Потойбічний Постріл» і виберіть підсвіченого ворога. Золоті гекси показують можливий поштовх. Перший кидок витрачає дію. Після влучання киньте шкоду. На два промені є одна спроба поштовху. Ворог автоматично кидає ряткидок Сили проти складності заклять Діоніса. За успіху залишається на місці. Відмова зберігає спробу для другого променя. Упритул до ворога для атаки беремо нижчий із двох d20.</p>
+  <p>У меню «Кубики» можна зробити пробний кидок без витрати дії.</p>
   <h3>Клавіатура</h3>
-  <p>1 та 2 — Діоніс і Шип. Стрілки — вибір гекса. Enter — перегляд, повторне натискання — підтвердження. Esc або права кнопка миші — скасування. Клавіша I відкриває картку обраного героя.</p>`
+  <p>Стрілки — вибір гекса, F — повернутися до нього. Enter — перегляд маршруту, повторне натискання — підтвердження. 1 та 2 — картки Діоніса й Шипа. I — картка активного героя.</p>`
