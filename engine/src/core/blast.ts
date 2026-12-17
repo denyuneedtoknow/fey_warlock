@@ -1,29 +1,12 @@
-import type { Battle, BlastChoice, Cast, Hex, RollSpec, Shot, Unit } from '../contracts'
-import { direction, distance, facingToward, neighbors, visible } from './hex'
+import { onField } from '../contracts'
+import type { Battle, BlastChoice, Cast, RollSpec, Shot } from '../contracts'
+import { distance, facingToward, pushPath, visible } from './hex'
 import { attackResult, resolveRoll, rollMode, validFaces } from './dice'
-
-function pushPath(state: Battle, target: Unit, axis: number, limit: number) {
-  const { cells } = state.content
-  let cell = cells[target.hex]
-  const path: Hex[] = []
-  for (let n = 0; n < limit; n++) {
-    const next = neighbors(cell, cells).find((c) => direction(cell, c) === axis)
-    if (
-      !next ||
-      next.terrain !== '.' ||
-      Object.values(state.units).some((u) => u.hp > 0 && u.hex === next.hex)
-    )
-      break
-    path.push(next.hex)
-    cell = next
-  }
-  return path
-}
 
 export function blastInfo(state: Battle) {
   const { content, units, cast, activeId } = state
   const actor = activeId && units[activeId]
-  if (!actor || actor.hp <= 0 || state.victory) return
+  if (!actor || actor.hp <= 0 || state.victory || state.melee) return
   const profile = content.profiles[actor.profileId]
   const spell = profile.actions?.eldritch_blast
   if (!spell || !profile.spellcasting) return
@@ -42,7 +25,7 @@ export function blastInfo(state: Battle) {
 
   const cells = content.cells,
     from = cells[actor.hex]
-  const enemies = Object.values(units).filter((u) => u.side !== actor.side && u.hp > 0)
+  const enemies = Object.values(units).filter((u) => u.side !== actor.side && onField(u))
   const mode = rollMode(
     false,
     enemies.some((u) => distance(from, cells[u.hex]) === 1),
@@ -133,7 +116,7 @@ export function blastError(state: Battle, choice: BlastChoice): string | undefin
 
 // Після кожного променя оновлюємо список доступних цілей за новими позиціями та HP.
 function finishBeam(state: Battle, cast: Cast): Battle {
-  if (!Object.values(state.units).some((u) => u.side === 'enemies' && u.hp > 0))
+  if (!Object.values(state.units).some((u) => u.side === 'enemies' && onField(u)))
     return { ...state, victory: true, cast: undefined, activeId: null }
   const next = { ...state, cast: { ...cast, beam: cast.beam + 1, pending: undefined } }
   const info = blastInfo(next)!
@@ -144,6 +127,14 @@ export function applyBlast(state: Battle, choice: BlastChoice): Battle {
   if (choice.step === 'skip') return { ...state, cast: undefined }
   const info = blastInfo(state)!
   const actor = state.units[state.activeId!]
+  const blast = (targetId: string, damage: number) => ({
+    kind: 'blast' as const,
+    attackerId: actor.instanceId,
+    targetId,
+    from: actor.hex,
+    to: state.units[targetId].hex,
+    damage,
+  })
   const cast: Cast = state.cast ?? { beam: 1, pushesLeft: info.spell.maxPushesPerCast, rearHits: [] }
   if (choice.step === 'attack') {
     const shot = info.shots.get(choice.targetId)!
@@ -154,7 +145,14 @@ export function applyBlast(state: Battle, choice: BlastChoice): Battle {
       [actor.instanceId]: { ...actor, actionAvailable: false, facing: shot.direction },
     }
     const next = { ...state, units, lastRoll: { ...roll, hit } }
-    if (hit === 'miss') return finishBeam(next, cast)
+    if (hit === 'miss')
+      return finishBeam(
+        {
+          ...next,
+          events: [...state.events, blast(shot.targetId, 0)],
+        },
+        cast,
+      )
     return {
       ...next,
       cast: { ...cast, pending: { step: 'damage', shot, critical: hit === 'critical' } },
@@ -166,7 +164,12 @@ export function applyBlast(state: Battle, choice: BlastChoice): Battle {
   if (choice.step === 'damage' && pending.step === 'damage') {
     const lastRoll = resolveRoll(damageSpec(shot, pending.critical), choice.faces)
     const hp = Math.max(0, target.hp - lastRoll.total)
-    const next = { ...state, lastRoll, units: { ...state.units, [shot.targetId]: { ...target, hp } } }
+    const next = {
+      ...state,
+      lastRoll,
+      events: [...state.events, blast(shot.targetId, lastRoll.total)],
+      units: { ...state.units, [shot.targetId]: { ...target, hp } },
+    }
     const updated =
       shot.sector === 'rear' ? { ...cast, rearHits: [...cast.rearHits, shot.targetId] } : cast
     if (hp && shot.push.length) return { ...next, cast: { ...updated, pending: { step: 'push', shot } } }

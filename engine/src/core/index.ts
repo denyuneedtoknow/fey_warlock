@@ -1,3 +1,7 @@
+import { onField } from '../contracts'
+import { beginStrike, biteTargets, resolveStrike, triggerRage } from './melee'
+import { settle } from './turns'
+import { validFaces } from './dice'
 import { applyBlast, blastError } from './blast'
 import type { Battle, Cell, Command, Content, Hex, Preview, Result, Unit } from '../contracts'
 import { direction, neighbors, facingToward } from './hex'
@@ -12,24 +16,28 @@ export function createBattle(content: Content, rolls: readonly number[], attempt
       hp: profile.maxHp,
       movementFt: profile.speedFt,
       actionAvailable: true,
+      reactionAvailable: true,
     }
   }
-  return advance({
-    content,
-    units,
-    attemptId,
-    revision: 0,
-    activeId: null,
-    round: 1,
-    order: initiative(content, rolls),
-    skipped: [],
-  })
+  return settle(
+    advance({
+      events: [],
+      content,
+      units,
+      attemptId,
+      revision: 0,
+      activeId: null,
+      round: 1,
+      order: initiative(content, rolls),
+      skipped: [],
+    }),
+  )
 }
 
 function occupancy(state: Battle) {
   return new Map(
     Object.values(state.units)
-      .filter((u) => u.hp > 0)
+      .filter(onField)
       .map((unit) => [unit.hex, unit]),
   )
 }
@@ -41,7 +49,7 @@ function blocked(cell: Cell, actor: Unit, occupant?: Unit): string | undefined {
 
 export function reachable(state: Battle): Map<Hex, Hex[]> {
   const paths = new Map<Hex, Hex[]>()
-  if (!state.activeId || state.cast) return paths
+  if (!state.activeId || state.cast || state.melee) return paths
   const actor = state.units[state.activeId]
   if (!actor || actor.side !== 'heroes' || actor.hp <= 0) return paths
 
@@ -69,6 +77,13 @@ export function preview(state: Battle, command: Command): Preview {
   if (command.attemptId !== state.attemptId || command.revision !== state.revision) {
     return { ok: false, reason: 'Стан поля змінився. Повтори вибір.' }
   }
+  if (command.type === 'meleeRoll') {
+    const melee = state.melee
+    if (melee && command.actorId === melee.strike.attackerId && validFaces(melee.spec, command.faces))
+      return { ok: true, path: [], costFt: 0 }
+    return { ok: false, reason: 'Немає такого кидка ближньої атаки.' }
+  }
+  if (state.melee) return { ok: false, reason: 'Завершіть ближню атаку.' }
   const actor = state.units[command.actorId]
   if (!actor || actor.side !== 'heroes' || actor.hp <= 0) {
     return { ok: false, reason: 'Вибери активного героя.' }
@@ -81,6 +96,21 @@ export function preview(state: Battle, command: Command): Preview {
     return reason ? { ok: false, reason } : { ok: true, path: [], costFt: 0 }
   }
   if (state.cast) return { ok: false, reason: 'Завершіть Потойбічний Постріл.' }
+  if (command.type === 'bite' || command.type === 'distract') {
+    const strike = biteTargets(state).get(command.targetId)
+    const profile = state.content.profiles[actor.profileId]
+    if (
+      !strike ||
+      (command.type === 'bite' ? !validFaces(strike.attack, command.faces) : !profile.actions?.distract)
+    )
+      return { ok: false, reason: 'Виберіть сусіднього ворога для дії Шипа.' }
+    return { ok: true, path: [], costFt: 0 }
+  }
+  if (command.type === 'disengage') {
+    return actor.actionAvailable
+      ? { ok: true, path: [], costFt: 0 }
+      : { ok: false, reason: 'Дію витрачено.' }
+  }
   if (command.type === 'endTurn') return { ok: true, path: [], costFt: 0 }
   if (command.type === 'face') {
     const cells = state.content.cells
@@ -123,27 +153,52 @@ export function apply(state: Battle, command: Command): Result {
   if (!plan.ok) return { ok: false, state, reason: plan.reason }
 
   const { actorId } = command
-  const next: Battle = { ...state, revision: state.revision + 1, skipped: [], lastRoll: undefined }
-  if (command.type === 'blast') return { ok: true, state: applyBlast(next, command.choice) }
-  if (command.type === 'endTurn') return { ok: true, state: advance(next) }
-  if (command.type === 'face') {
-    const { cells } = state.content
-    const actor = state.units[actorId]
-    const facing = facingToward(cells[actor.hex], cells[command.target])
-    next.units = { ...state.units, [actorId]: { ...actor, facing } }
+  // Не змінюємо попередню ревізію, навіть коли один крок викликає кілька реакцій.
+  const next: Battle = {
+    ...state,
+    revision: state.revision + 1,
+    skipped: [],
+    events: [],
+    lastRoll: undefined,
+    units: Object.fromEntries(Object.entries(state.units).map(([id, unit]) => [id, { ...unit }])),
   }
-  if (command.type === 'move') {
-    const actor = state.units[actorId]
-    const { cells } = state.content
-    const hex = plan.path.at(-1)!
-    const previous = plan.path.at(-2) ?? actor.hex
-    const moved = {
-      ...actor,
-      hex,
-      facing: direction(cells[previous], cells[hex]),
-      movementFt: actor.movementFt - plan.costFt,
+  const actor = next.units[actorId]
+  const { cells } = next.content
+  switch (command.type) {
+    case 'blast': {
+      const result = applyBlast(next, command.choice)
+      if (command.choice.step === 'damage')
+        triggerRage(result, result.units[state.cast!.pending!.shot.targetId])
+      return { ok: true, state: result }
     }
-    next.units = { ...state.units, [actorId]: moved }
+    case 'endTurn':
+      actor.disengaged = false
+      return { ok: true, state: settle(advance(next)) }
+    case 'face':
+      actor.facing = facingToward(cells[actor.hex], cells[command.target])
+      break
+    case 'move':
+      next.travel = plan.path
+      break
+    case 'disengage':
+      actor.disengaged = true
+      actor.actionAvailable = false
+      break
+    case 'distract': {
+      const target = next.units[command.targetId]
+      actor.actionAvailable = false
+      actor.facing = direction(cells[actor.hex], cells[target.hex])
+      target.facing = direction(cells[target.hex], cells[actor.hex])
+      target.provokedBy = actorId
+      break
+    }
+    case 'bite':
+      beginStrike(next, biteTargets(next).get(command.targetId)!)
+      resolveStrike(next, command.faces)
+      break
+    case 'meleeRoll':
+      resolveStrike(next, command.faces)
+      break
   }
-  return { ok: true, state: next }
+  return { ok: true, state: settle(next) }
 }

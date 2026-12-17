@@ -841,7 +841,7 @@ p + p,
   flex: 1;
   min-width: 0;
 }
-#spell {
+#abilities button {
   color: #e4c5ff;
   border: 1px solid #906da7;
   border-radius: 4px;
@@ -849,14 +849,14 @@ p + p,
   padding: 7px 12px;
   font-weight: 600;
 }
-#spell:not(:disabled):hover {
+#abilities button:not(:disabled):hover {
   background: #503558;
 }
-#spell:disabled {
+#abilities button:disabled {
   opacity: 0.55;
   cursor: default;
 }
-#spell:not([hidden]) + .prompt {
+#abilities:not([hidden]) + .prompt {
   border: 0;
   padding: 5px 0 0;
   font-size: 13px;
@@ -899,6 +899,41 @@ p + p,
   text-align: center;
   color: var(--mint);
   margin: 4px 0;
+}
+.combat-result {
+  margin: 12px 0 0;
+  padding: 12px 15px;
+  border: 1px solid #52605d;
+  border-radius: 5px;
+  background: #17272a;
+  text-align: center;
+}
+.combat-result.success {
+  border-color: #65b89c;
+  background: #18352f;
+}
+.combat-result.failure {
+  border-color: #d78372;
+  background: #382428;
+}
+.result-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25em;
+  height: 1.25em;
+  margin-right: 0.4em;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font: 600 0.8em var(--mono);
+  vertical-align: middle;
+}
+.event-description {
+  margin-top: 6px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  line-height: 1.4;
 }
 .roll-actions {
   flex-wrap: wrap;
@@ -990,12 +1025,12 @@ p + p,
   }
 }
 @media (max-width: 625px) {
-  #spell {
+  #abilities button {
     padding: 6px;
     font-size: 13px;
     gap: 4px;
   }
-  #spell:not([hidden]) + .prompt {
+  #abilities:not([hidden]) + .prompt {
     font-size: 12px;
   }
   #stop {
@@ -1029,4 +1064,30 @@ p + p,
   font-size: 14px;
   color: var(--gold);
   margin-bottom: 6px;
+}
+#save.success { color: var(--mint); }
+#save.failure { color: #ffa88d; }
+
+#abilities {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+#abilities #disengage {
+  color: #ccdcd4;
+  background: #203535;
+  border-color: #577770;
+}
+#abilities #disengage:not(:disabled):hover {
+  background: #314947;
+}
+#combat-note {
+  color: var(--gold);
+  margin-bottom: 6px;
+  font-size: 14px;
+}
+.prompt.danger {
+  padding-left: 0;
+  border-left: none;
+  color: #ffb294;
 }

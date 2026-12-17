@@ -8,6 +8,7 @@ export function rollMode(advantage: boolean, disadvantage: boolean): RollMode {
 
 export function validFaces(spec: RollSpec, faces: readonly number[]) {
   return (
+    Array.isArray(faces) &&
     dice.includes(spec.die) &&
     Number.isInteger(spec.count) &&
     spec.count > 0 &&

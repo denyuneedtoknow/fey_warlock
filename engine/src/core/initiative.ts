@@ -1,3 +1,4 @@
+import { onField } from '../contracts'
 import type { Battle, Content, Initiative } from '../contracts'
 
 export function initiative(content: Content, rolls: readonly number[]): Initiative[] {
@@ -14,10 +15,12 @@ export function initiative(content: Content, rolls: readonly number[]): Initiati
     .sort((a, b) => b.total - a.total || b.dexterity - a.dexterity)
 }
 
-// Поки немає ворожих дій, фіксуємо кожен пропуск і передаємо керування наступному герою.
+// Пропущена активація також поновлює реакцію.
 export function advance(state: Battle): Battle {
-  const { units, order, content } = state
-  const skipped: Battle['skipped'] = []
+  const { order, content } = state
+  const units = { ...state.units }
+  const events = [...state.events]
+  const skipped = [...state.skipped]
   let round = state.round
   let index = order.findIndex((entry) => entry.actorId === state.activeId)
   for (let count = 0; count < order.length; count++) {
@@ -27,17 +30,22 @@ export function advance(state: Battle): Battle {
     }
     const { actorId } = order[index]
     const unit = units[actorId]
-    if (unit.hp <= 0) continue
-    if (unit.side === 'enemies') {
-      skipped.push({ actorId, round })
-      continue
-    }
-    const fresh = {
+    if (!onField(unit)) continue
+
+    units[actorId] = {
       ...unit,
       movementFt: content.profiles[unit.profileId].speedFt,
       actionAvailable: true,
+      reactionAvailable: true,
+      disengaged: false,
     }
-    return { ...state, round, activeId: actorId, skipped, units: { ...units, [actorId]: fresh } }
+    if (unit.side === 'enemies' && !['thug','cautious_fighter'].includes(unit.profileId)) {
+      skipped.push({ actorId, round })
+      events.push({ kind: 'skip', actorId, round })
+      units[actorId].provokedBy = undefined
+      continue
+    }
+    return { ...state, round, activeId: actorId, skipped, units, events }
   }
   return { ...state, round, activeId: null, skipped }
 }

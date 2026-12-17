@@ -14,7 +14,14 @@ export interface BlastAction {
   damage: string
   beams: number
   pushHexes: number
+  requiresItem?: string
   maxPushesPerCast: number
+}
+export interface Weapon {
+  rangeFt: number
+  toHit: number
+  damage: string
+  requiresItem?: string
 }
 export interface Profile {
   id: string
@@ -31,9 +38,23 @@ export interface Profile {
   }
   proficiencyBonus: number
   proficientSaves?: string[]
-  actions?: Record<string, { name: string }> & { eldritch_blast?: BlastAction }
-  itemActions?: Record<string, { name: string }>
-  passives?: Record<string, { name: string; targetId?: string }>
+  actions?: Record<string, { name: string }> & {
+    eldritch_blast?: BlastAction
+    bite?: Weapon & { name: string; pushChance: number; pushHexes: number }
+    distract?: { name: string; rangeFt: number; requiresItem?: string }
+  }
+  itemActions?: Record<string, { name: string }> & { dagger_opportunity?: Weapon & { name: string } }
+  attacks?: (Weapon & { id: string; kind: string; longRangeFt?: number })[]
+  features?: {
+    dash?: { movementMultiplier: number; useOnOpening: boolean }
+    sneak_attack?: { sector: string; attackCount: number }
+    retreat?: { mode: string }
+    flee?: { hpBelow: number }
+  }
+  rage?: { threshold: number; enemyPhases: number; modifiers: { attackDamage: number } } | null
+  passives?: Record<string, { name: string; targetId?: string }> & {
+    rescue?: { name: string; targetId: string; restoreHp: number; usesPerEncounter: number }
+  }
   spellcasting?: {
     saveDc: number
     pactSlots: number
@@ -43,6 +64,8 @@ export interface Profile {
   }
 }
 export interface Spawn {
+  preferredTargetId?: string
+  openingPath?: Hex[]
   instanceId: string
   profileId: string
   side: Side
@@ -72,6 +95,17 @@ export interface Unit extends Spawn {
   hp: number
   movementFt: number
   actionAvailable: boolean
+  reactionAvailable: boolean
+  disengaged?: boolean
+  provokedBy?: string
+  rescuesUsed?: number
+  rageTurns?: number
+  escaped?: boolean
+  lastSeen?: Record<string, Hex>
+}
+
+export function onField(unit: Unit) {
+  return unit.hp > 0 && !unit.escaped
 }
 export interface Stamp {
   attemptId: number
@@ -84,7 +118,7 @@ export interface Initiative {
   total: number
 }
 
-export const dice = [4, 6, 8, 10, 12, 20] as const
+export const dice = [4, 6, 8, 10, 12, 20, 100] as const
 export type Die = (typeof dice)[number]
 export type RollMode = 'normal' | 'advantage' | 'disadvantage'
 export interface RollSpec {
@@ -121,7 +155,40 @@ export type BlastChoice =
   | { step: 'push'; accept: true; faces: number[] }
   | { step: 'push'; accept: false }
   | { step: 'skip' }
+export interface Attack {
+  attackerId: string
+  targetId: string
+  from: Hex
+  to: Hex
+}
+export interface Strike extends Attack {
+  name: string
+  reaction: boolean
+  sneak?: 1 | 2
+  direction: number
+  attack: RollSpec
+  damage: RollSpec
+  push: Hex[]
+  chance: number
+}
+export interface Melee {
+  strike: Strike
+  step: 'attack' | 'damage' | 'push'
+  spec: RollSpec
+}
+export type CombatEvent =
+  | (Attack & { kind: 'blast'; damage: number })
+  | { kind: 'move'; actorId: string; from: Hex; path: Hex[]; dash?: boolean }
+  | { kind: 'strike'; melee: Melee; roll: Roll & { hit?: Hit }; hp: number; pushedTo?: Hex }
+  | { kind: 'rescue'; actorId: string; targetId: string; hex: Hex }
+  | { kind: 'skip' | 'wait' | 'rage'; actorId: string; round: number }
+  | { kind: 'escape'; actorId: string; hex: Hex }
 export interface Battle extends Stamp {
+  events: CombatEvent[]
+  melee?: Melee
+  travel?: Hex[]
+  enemyTarget?: string
+  defeat?: boolean
   cast?: Cast
   lastRoll?: Roll & { hit?: Hit; save?: { dc: number; passed: boolean; targetId: string } }
   victory?: boolean
@@ -134,6 +201,10 @@ export interface Battle extends Stamp {
 }
 export type Command = Stamp &
   (
+    | { type: 'bite'; actorId: string; targetId: string; faces: number[] }
+    | { type: 'distract'; actorId: string; targetId: string }
+    | { type: 'disengage'; actorId: string }
+    | { type: 'meleeRoll'; actorId: string; faces: number[] }
     | { type: 'blast'; actorId: string; choice: BlastChoice }
     | { type: 'face'; actorId: string; target: Hex }
     | { type: 'endTurn'; actorId: string }

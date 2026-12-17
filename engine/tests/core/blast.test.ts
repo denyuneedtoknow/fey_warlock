@@ -17,7 +17,7 @@ function start(rolls: number[] = [], data = loadContent()) {
   return { game, die, enemy }
 }
 
-test('усі шість кубиків, допустимі грані й окремий вибір d20', () => {
+test('усі кубики, допустимі грані й окремий вибір d20', () => {
   for (const die of dice) {
     const spec: RollSpec = { die, count: 1, mode: 'normal', bonuses: [] }
     expect(resolveRoll(spec, [die]).total).toBe(die)
@@ -68,7 +68,7 @@ test('перегляд, своє поле й перешкода не запус�
 })
 
 test('рівність AC влучає, поштовх спільний, друга атака не витрачає слот або рух', () => {
-  const { game, enemy, die } = start([6, 1, 11, 14, 3])
+  const { game, enemy, die } = start([6, 1, 11, 14, 3, 1, 1])
   expect(game.attack(thug)).toBeUndefined()
   expect(game.view.lastRoll).toMatchObject({ hit: 'hit', total: 12 })
   expect(game.view.active?.actionAvailable).toBe(false)

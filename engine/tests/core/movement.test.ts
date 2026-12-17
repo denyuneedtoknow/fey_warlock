@@ -27,6 +27,20 @@ function commit(state: Battle, command: Command) {
   return result.state
 }
 
+function finishWithMisses(state: Battle) {
+  while (state.melee) {
+    expect(state.melee.step).toBe('attack')
+    state = commit(state, {
+      type: 'meleeRoll',
+      actorId: state.melee.strike.attackerId,
+      faces: [1],
+      attemptId: state.attemptId,
+      revision: state.revision,
+    })
+  }
+  return state
+}
+
 function reject(state: Battle, command: Command) {
   const before = structuredClone(state)
   const plan = preview(state, command)
@@ -86,7 +100,15 @@ describe('Солоний провулок', () => {
     })
     expect(state).toEqual(before)
     expect(reachable(atJ5).get('J6')).toEqual(['J6'])
-    const atJ6 = commit(atJ5, move(atJ5, ['J6']))
+    const beforeExit = commit(atJ5, move(atJ5, ['J6']))
+    expect(beforeExit.units[shyp].hex).toBe('J5')
+    expect(beforeExit.melee?.strike).toMatchObject({
+      attackerId: 'thug_1',
+      targetId: shyp,
+      reaction: true,
+    })
+    expect(beforeExit.units.thug_1.reactionAvailable).toBe(false)
+    const atJ6 = finishWithMisses(beforeExit)
     expect(atJ6.units[shyp]).toMatchObject({
       hex: 'J6',
       facing: 1,
@@ -96,7 +118,9 @@ describe('Солоний провулок', () => {
     expect(reachable(atJ6).size).toBe(0)
     reject(atJ6, move(atJ6, ['J5']))
     for (const id of Object.keys(state.units)) {
-      if (id !== shyp) expect(atJ6.units[id]).toEqual(state.units[id])
+      if (id === 'thug_1')
+        expect(atJ6.units[id]).toEqual({ ...state.units[id], reactionAvailable: false, facing: 0 })
+      else if (id !== shyp) expect(atJ6.units[id]).toEqual(state.units[id])
     }
   })
 
@@ -113,7 +137,7 @@ describe('Солоний провулок', () => {
     reject(restarted, firstStep)
     const switched = commit(moved, end(moved))
     expect(switched.units[shyp].movementFt).toBe(40)
-    const back = commit(switched, end(switched))
+    const back = finishWithMisses(commit(switched, end(switched)))
     expect(back.units[dionys]).toMatchObject({ hex: 'B4', movementFt: 30, facing: 5 })
   })
 
@@ -148,7 +172,7 @@ describe('Солоний провулок', () => {
         const command = move(state, path)
         const costFt = path.length * 5
         expect(preview(state, command)).toEqual({ ok: true, costFt, path })
-        expect(commit(state, command).units[id]).toMatchObject({
+        expect(finishWithMisses(commit(state, command)).units[id]).toMatchObject({
           hex: end,
           movementFt: state.units[id].movementFt - costFt,
         })

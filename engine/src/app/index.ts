@@ -1,4 +1,6 @@
 import { blastInfo, damageSpec, pushSaveSpec } from '../core/blast'
+import { biteTargets } from '../core/melee'
+import { opportunityAttackers } from '../core/opportunity'
 import { resolveRoll } from '../core/dice'
 import type { Content, Hex, Command, Battle, BlastChoice, Die, RollSpec } from '../contracts'
 import { apply, createBattle, preview, reachable } from '../core'
@@ -14,7 +16,12 @@ export function view(state: Battle) {
     profile: content.profiles[unit.profileId],
   }))
   return {
+    attemptId: state.attemptId,
     blast: blastInfo(state),
+    bites: biteTargets(state),
+    melee: state.melee,
+    events: state.events,
+    defeat: state.defeat,
     cast: state.cast,
     victory: state.victory,
     lastRoll: state.lastRoll,
@@ -44,20 +51,86 @@ export function session(
       content.spawns.map(() => rollDie(20)),
       attemptId,
     )
-  let battle = start(1)
+  // Збираємо наслідки команди разом з автоматичними кидками ворогів.
+  // Кидок за героя завжди чекає на введення, зокрема під час чужого ходу.
+  function autoRoll(state: Battle): Battle {
+    const events = [...state.events]
+    const skipped = [...state.skipped]
+    while (state.melee) {
+      const actorId = state.melee.strike.attackerId
+      if (state.units[actorId].side === 'heroes') break
+      const result = apply(state, {
+        ...stamp(state),
+        type: 'meleeRoll',
+        actorId,
+        faces: draw(state.melee.spec),
+      })
+      if (!result.ok) throw new Error(result.reason)
+      state = result.state
+      events.push(...state.events)
+      skipped.push(...state.skipped)
+    }
+    return { ...state, events, skipped }
+  }
+  let battle = autoRoll(start(1))
   let current = view(battle)
   let planned: Extract<Command, { type: 'move' }> | undefined
 
   function dispatch(command: Command) {
     const result = apply(battle, command)
     if (!result.ok) return result.reason
-    battle = result.state
+    battle = autoRoll(result.state)
     current = view(battle)
     planned = undefined
   }
 
   function draw(spec: RollSpec) {
     return Array.from({ length: spec.count }, () => rollDie(spec.die))
+  }
+
+  function bite(targetId: string) {
+    const strike = current.bites.get(targetId)
+    if (!strike || planned) return 'Ціль недоступна.'
+    return dispatch({
+      ...stamp(battle),
+      type: 'bite',
+      actorId: strike.attackerId,
+      targetId,
+      faces: draw(strike.attack),
+    })
+  }
+
+  function meleeRoll() {
+    const melee = battle.melee
+    if (!melee) return 'Немає ближньої атаки.'
+    return dispatch({
+      ...stamp(battle),
+      type: 'meleeRoll',
+      actorId: melee.strike.attackerId,
+      faces: draw(melee.spec),
+    })
+  }
+
+  function distract(targetId: string) {
+    if (!battle.activeId || planned) return 'Спершу завершіть вибір руху.'
+    return dispatch({ ...stamp(battle), type: 'distract', actorId: battle.activeId, targetId })
+  }
+
+  function disengage() {
+    if (!battle.activeId || planned) return 'Відхід недоступний.'
+    return dispatch({ ...stamp(battle), type: 'disengage', actorId: battle.activeId })
+  }
+
+  function threats(path: Hex[]) {
+    if (!battle.activeId) return []
+    const actor = battle.units[battle.activeId]
+    const ids = new Set<string>()
+    let from = actor.hex
+    for (const hex of path) {
+      for (const id of opportunityAttackers(battle, actor.instanceId, from, hex)) ids.add(id)
+      from = hex
+    }
+    return current.participants.filter((u) => ids.has(u.instanceId))
   }
 
   function cast(choice: BlastChoice) {
@@ -106,7 +179,7 @@ export function session(
   }
 
   function reset() {
-    battle = start(battle.attemptId + 1)
+    battle = autoRoll(start(battle.attemptId + 1))
     current = view(battle)
     planned = undefined
   }
@@ -118,6 +191,11 @@ export function session(
       return planned?.path
     },
     attack,
+    bite,
+    meleeRoll,
+    distract,
+    disengage,
+    threats,
     damage,
     push,
     skip: () => cast({ step: 'skip' }),

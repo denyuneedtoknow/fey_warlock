@@ -1,3 +1,4 @@
+import { onField } from '../contracts'
 import type { Participant, View } from '../app'
 import { icon } from './icons'
 import crest from './crest.svg'
@@ -50,7 +51,13 @@ export function layout(name: string) {
             <div id="movement"></div>
             <div class="tools">
               <div id="save" role="status" hidden></div>
-              <button id="spell" data-click="spell" hidden>${icon('blast')}Потойбічний Постріл</button>
+              <div id="combat-note" role="status" hidden></div>
+              <div id="abilities">
+                <button id="spell" data-click="spell" hidden>${icon('blast')}Потойбічний Постріл</button>
+                <button id="bite" data-click="bite" hidden>Укус</button>
+                <button id="distract" data-click="distract" hidden>Відволікти</button>
+                <button id="disengage" data-click="disengage" hidden title="За дію захищає від атак при нагоді до кінця ходу">Відхід</button>
+              </div>
               <div class="prompt" id="prompt" aria-live="polite"></div>
             </div>
             <button id="stop" data-click="stop" hidden></button>
@@ -75,6 +82,7 @@ export function layout(name: string) {
 }
 
 export function condition(unit: Participant) {
+  if (unit.escaped) return 'Втік'
   if (!unit.hp) return 'Вибув'
   if (unit.hp === unit.profile.maxHp) return 'Неушкоджений'
   return unit.hp * 2 <= unit.profile.maxHp ? 'Тяжко поранений' : 'Поранений'
@@ -90,8 +98,8 @@ export function member(unit: Participant, active: boolean) {
   return `<div class="member ${active ? 'active' : ''}">
     <button data-detail="${id}" aria-current="${active}" aria-label="Оглянути · ${name}">
       ${portrait(unit)}
-      <span class="summary"><span class="name">${name} <small>${unit.hex}</small></span>
-        ${hero ? hp : `<span class="role">${unit.hp === p.maxHp ? roles[p.id] : condition(unit)}</span>`}
+      <span class="summary"><span class="name">${name} <small>${unit.escaped ? '—' : unit.hex}</small></span>
+        ${hero ? hp : `<span class="role">${unit.hp === p.maxHp && !unit.escaped ? roles[p.id] : condition(unit)}</span>`}
       </span>
       ${hero ? '' : icon('arrow')}
     </button>
@@ -120,9 +128,12 @@ export function card(unit: Participant, view: View) {
   const section = (title: string, values: string[]) =>
     values.length ? `<h3>${title}</h3><ul>${values.map((v) => '<li>' + v + '</li>').join('')}</ul>` : ''
   const gear = section('Споряджено', things.length ? things : ['Без спорядження'])
+  const status = onField(unit)
+    ? `<p>${unit.reactionAvailable ? 'Реакція доступна' : 'Реакцію витрачено'}${unit.disengaged ? ' · Відхід' : ''}${unit.rageTurns ? ' · Лють' : ''}${unit.provokedBy ? ' · Відволікається на Шипа' : ''}${unit.rescuesUsed ? ' · Порятунок використано' : ''}</p>`
+    : ''
   const bio = `<div class="bio ${unit.side === 'enemies' ? 'enemy' : ''}">${portrait(unit)}<div><b>${roles[p.id]}</b><p>${unit.hex} · Погляд ${facing[unit.facing]}</p></div></div>`
   if (unit.side === 'enemies')
-    return bio + '<p>' + condition(unit) + '</p>' + section('Видиме спорядження', things)
+    return bio + status + '<p>' + condition(unit) + '</p>' + section('Видиме спорядження', things)
   const stats = [
     ['СИЛ', 'str'],
     ['СПР', 'dex'],
@@ -140,6 +151,7 @@ export function card(unit: Participant, view: View) {
   )
   return (
     bio +
+    status +
     `<div class="values"><b>${unit.hp} / ${p.maxHp} HP</b><b>AC ${p.ac}</b><b>Рух · ${unit.movementFt} фт</b></div>
     <div class="stats">${stats.map(([title, id]) => `<span>${title}<b>${p.abilities[id]}</b></span>`).join('')}</div>
     <p>${unit.actionAvailable ? 'Дія доступна' : 'Дію витрачено'}${p.spellcasting ? ' · Слоти Пакту ' + p.spellcasting.pactSlots : ''}</p>` +
@@ -154,7 +166,7 @@ export function card(unit: Participant, view: View) {
 
 export function turnOrder(view: View) {
   const entries = view.order
-    .filter((e) => view.participants.some((u) => u.instanceId === e.actorId && u.hp > 0))
+    .filter((e) => view.participants.some((u) => u.instanceId === e.actorId && onField(u)))
     .map(({ actorId, roll, modifier, total }) => {
       const unit = view.participants.find((u) => u.instanceId === actorId)!
       const formula = `${roll} ${modifier < 0 ? '−' : '+'} ${Math.abs(modifier)} = ${total}`
@@ -171,15 +183,19 @@ export function turnOrder(view: View) {
     summary: entries.map((e) => e.label).join(', '),
     details: `<p>1d20 + модифікатор Спритності. Черга діє до кінця бою.</p>
       <ol class="rolls">${entries.map((e) => e.row).join('')}</ol>
-      <p>Поки що вороги автоматично пропускають хід.</p>`,
+      <p>Головоріз і Вбивця ходять автоматично. Стрілець поки пропускає хід, але може атакувати при нагоді.</p>`,
   }
 }
 
-export const help = `<p>На початку бою кожен кидає 1d20 і додає модифікатор Спритності. Натисніть «Ініціатива», щоб переглянути кидки. Вороги поки пропускають ходи.</p>
+export const help = `<p>На початку бою кожен кидає 1d20 і додає модифікатор Спритності. Натисніть «Ініціатива», щоб переглянути кидки. Головоріз зближується та б’є довбнею. Вбивця обходить за спину для двох ударів шаблею, безпечно відступає й тікає за 1 HP. Стрілець поки лише реагує на рух.</p>
   <h3>Хід героя</h3>
-  <p>Золотий контур позначає героя, який ходить. Ліва кнопка на підсвіченому гексі показує маршрут. Підтвердьте рух або скасуйте його правою кнопкою чи Esc.</p>
+  <p>Золотий контур позначає героя, який ходить. Ліва кнопка на підсвіченому гексі показує маршрут. Натисніть той самий гекс ще раз або кнопку «Підтвердити», щоб почати рух. Права кнопка чи Esc скасовують маршрут.</p>
   <p>Права кнопка на іншому гексі повертає героя в його бік без витрати руху й дії. Трикутник показує напрям погляду. Після руху герой дивиться в напрямі останнього кроку.</p>
   <p>Натисніть «Завершити хід», щоб передати хід наступному учаснику. Натискання на персонажа відкриває його картку.</p>
+  <h3>Шип</h3>
+  <p>Підійдіть на сусідній гекс, виберіть «Укус» або «Відволікти» й натисніть на ворога. Після несмертельного Укусу результат 1–33 на d100 відкидає ціль до двох гексів. Відволікання повертає ворога до Шипа й змушує переслідувати його на наступному ході.</p>
+  <h3>Атака при нагоді</h3>
+  <p>Вихід із зони сусідніх гексів провокує удар перед кроком. Кожен учасник має одну реакцію до початку власного ходу. «Відхід» витрачає дію й захищає до кінця ходу. Шип реагує Укусом, Діоніс — спорядженим кинджалом. Кидки героїв виконуєте ви.</p>
   <h3>Потойбічний Постріл</h3>
   <p>На ході Діоніса натисніть «Потойбічний Постріл» і виберіть підсвіченого ворога. Золоті гекси показують можливий поштовх. Перший кидок витрачає дію. Після влучання киньте шкоду. На два промені є одна спроба поштовху. Ворог автоматично кидає ряткидок Сили проти складності заклять Діоніса. За успіху залишається на місці. Відмова зберігає спробу для другого променя. Упритул до ворога для атаки беремо нижчий із двох d20.</p>
   <p>У меню «Кубики» можна зробити пробний кидок без витрати дії.</p>

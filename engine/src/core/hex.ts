@@ -1,4 +1,5 @@
-import type { Cell, Hex } from '../contracts'
+import { onField } from '../contracts'
+import type { Battle, Cell, Hex, Unit } from '../contracts'
 
 // Осьові напрями від → за годинниковою стрілкою. Порядок визначає також
 // вибір між маршрутами однакової вартості.
@@ -68,4 +69,22 @@ export function visible(from: Cell, to: Cell, cells: Record<Hex, Cell>) {
     edges.push([start, end])
   }
   return true
+}
+
+export function pushPath(state: Battle, target: Unit, axis: number, limit: number) {
+  const { cells } = state.content
+  let cell = cells[target.hex]
+  const path: Hex[] = []
+  for (let n = 0; n < limit; n++) {
+    const next = neighbors(cell, cells).find((c) => direction(cell, c) === axis)
+    if (
+      !next ||
+      next.terrain !== '.' ||
+      Object.values(state.units).some((u) => onField(u) && u.hex === next.hex)
+    )
+      break
+    path.push(next.hex)
+    cell = next
+  }
+  return path
 }

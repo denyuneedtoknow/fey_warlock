@@ -23,6 +23,8 @@ function graphics() {
     lineStyle: vi.fn().mockReturnThis(),
     fillPoints: vi.fn().mockReturnThis(),
     strokePoints: vi.fn().mockReturnThis(),
+    fillRoundedRect: vi.fn().mockReturnThis(),
+    fillRect: vi.fn().mockReturnThis(),
     fillCircle: vi.fn().mockReturnThis(),
     strokeCircle: vi.fn().mockReturnThis(),
     fillTriangle: vi.fn().mockReturnThis(),
@@ -47,12 +49,13 @@ test('сцена показує доступні цілі, два місця п�
     overlay,
     track,
     steps: { setVisible: vi.fn() },
-    tweens: { killTweensOf: vi.fn() },
     add: { graphics, container, text: () => ({ setOrigin: vi.fn() }) },
   })
   scene.draw(game.view, undefined, true)
   expect(overlay.fillPoints).toHaveBeenCalledTimes(3)
   expect(container).toHaveBeenCalledTimes(5)
+  // Друга група графіки в контейнері — персональна шкала HP героя.
+  expect(container.mock.results.map(({ value }) => value.add.mock.calls.length)).toEqual([2, 2, 1, 1, 1])
   scene.trace('I5')
   for (const hex of ['J5', 'K5']) {
     const { x, y } = center(data.cells[hex])

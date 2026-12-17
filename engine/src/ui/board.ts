@@ -1,6 +1,8 @@
+import { onField } from '../contracts'
 import { Scene, Game, Scale, CANVAS, Geom, type GameObjects, type Input } from 'phaser'
 import type { Participant, View } from '../app'
 import type { Hex } from '../contracts'
+import { BoardEvents, CombatEffects, healthBar } from './effects'
 import { center, paintTerrain, vertices } from './terrain'
 
 const W = 926,
@@ -18,8 +20,14 @@ export class Alley extends Scene {
   private track?: GameObjects.Graphics
   private steps?: GameObjects.Text
   private tokens = new Map<string, GameObjects.Container>()
+  private bars = new Map<string, GameObjects.Graphics>()
   private view: View
+  private displayed?: View
+  private deferred = false
+  private eventsToShow = new BoardEvents()
+  private effects?: CombatEffects
   private aiming = false
+  private distracting = false
   private target?: Hex
   private positions: Map<Hex, ReturnType<typeof center>>
 
@@ -59,11 +67,16 @@ export class Alley extends Scene {
     }
     this.input.mouse?.disableContextMenu()
     this.input.on('gameout', () => this.handlers.point())
-    this.draw(this.view, undefined, this.aiming)
+    this.effects = new CombatEffects(this, this.positions, this.tokens, resolution, (id, hp) => {
+      const bar = this.bars.get(id)
+      const unit = this.displayed?.participants.find((p) => p.instanceId === id)
+      if (bar && unit) healthBar(bar, hp, unit.profile.maxHp)
+    })
+    this.draw(this.view, this.deferred, this.aiming, this.distracting)
     this.trace(this.target)
   }
 
-  private marker(unit: Participant) {
+  private marker(unit: Participant, hp: number) {
     const selected = unit === this.view.active
     const color = selected ? 0xffdb88 : unit.side === 'heroes' ? 0x84ead9 : 0xff8a79
     const token = this.add.container(0, 0)
@@ -91,16 +104,25 @@ export class Alley extends Scene {
         resolution,
       })
       .setOrigin(0.5)
-    return token.add([g, arrow, glyph]).setScale(resolution)
+    token.add([g, arrow, glyph])
+    if (unit.side === 'heroes') {
+      const bar = this.add.graphics()
+      this.bars.set(unit.instanceId, bar)
+      healthBar(bar, hp, unit.profile.maxHp)
+      token.add(bar)
+    }
+    return token.setScale(resolution)
   }
 
-  draw(view: View, path?: Hex[], aiming = false) {
+  draw(view: View, deferred = false, aiming = false, distracting = false) {
+    this.deferred = deferred
+    this.distracting = distracting
     this.aiming = aiming
     this.view = view
     if (!this.overlay) return
     const bg = this.overlay.clear()
     if (aiming) {
-      for (const shot of view.blast?.shots.values() ?? []) {
+      for (const shot of (view.blast?.shots ?? view.bites).values()) {
         const enemy = view.participants.find((u) => u.instanceId === shot.targetId)!
         const { x, y } = this.positions.get(enemy.hex)!
         bg.fillStyle(0xc476eb, 0.27).fillPoints(vertices(x, y, 39), true)
@@ -114,39 +136,49 @@ export class Alley extends Scene {
         bg.fillStyle(0x86c6ad, 0.8).fillCircle(x, y, 2)
       }
     }
+    if (this.displayed === view) return
+    const reset = this.displayed?.attemptId !== view.attemptId
+    const plan = this.eventsToShow.take(view, deferred || (!reset && !!this.effects?.busy))
+    if (!plan) return
+    const previous = reset ? undefined : this.displayed
+    this.displayed = view
+    for (const token of this.tokens.values()) token.destroy()
+    this.tokens.clear()
+    this.bars.clear()
     for (const unit of view.participants) {
-      const prev = this.tokens.get(unit.instanceId)
-      if (!unit.hp) {
-        if (prev) {
-          this.tweens.killTweensOf(prev)
-          prev.destroy()
-          this.tokens.delete(unit.instanceId)
-        }
-        continue
-      }
+      // Залишаємо фігуру до останнього удару, навіть якщо вже відомо про її загибель.
+      if (!onField(unit) && !(this.effects && plan.startHexes.has(unit.instanceId))) continue
       const { x, y } = this.positions.get(unit.hex)!
-      const token = this.marker(unit)
+      const willTakeDamage = plan.steps.some(
+        (s) => s.kind === 'attack' && s.damage && s.targetId === unit.instanceId,
+      )
+      const before = previous?.participants.find((p) => p.instanceId === unit.instanceId)
+      const token = this.marker(unit, willTakeDamage ? (before?.hp ?? unit.profile.maxHp) : unit.hp)
+      token.setPosition(x * resolution, y * resolution)
       this.tokens.set(unit.instanceId, token)
-      if (
-        prev &&
-        path &&
-        unit === view.active &&
-        !matchMedia('(prefers-reduced-motion: reduce)').matches
-      ) {
-        token.setPosition(prev.x, prev.y)
-        this.tweens.chain({
-          targets: token,
-          tweens: path.map((hex) => {
-            const p = this.positions.get(hex)!
-            return { x: p.x * resolution, y: p.y * resolution, duration: 85 }
-          }),
-        })
-      } else token.setPosition(x * resolution, y * resolution)
-      if (prev) {
-        this.tweens.killTweensOf(prev)
-        prev.destroy()
-      }
     }
+    this.effects?.play(plan, reset, () => {
+      for (const unit of view.participants) {
+        const bar = this.bars.get(unit.instanceId)
+        if (onField(unit)) {
+          if (bar) healthBar(bar, unit.hp, unit.profile.maxHp)
+        } else {
+          this.tokens.get(unit.instanceId)?.destroy()
+          this.tokens.delete(unit.instanceId)
+          this.bars.delete(unit.instanceId)
+        }
+      }
+      if (this.view !== view) this.draw(this.view, this.deferred, this.aiming, this.distracting)
+    })
+  }
+
+  update(_time: number, delta: number) {
+    this.effects?.update(delta)
+  }
+
+  afterEffects(callback: () => void) {
+    if (this.effects) this.effects.after(callback)
+    else callback()
   }
 
   trace(hex?: Hex) {
@@ -157,11 +189,12 @@ export class Alley extends Scene {
     if (!hex) return
     const end = this.positions.get(hex)!
     if (this.aiming && this.view.active) {
-      const target = this.view.participants.find((u) => u.hp && u.hex === hex)
-      const shot = target && this.view.blast?.shots.get(target.instanceId)
+      const target = this.view.participants.find((u) => onField(u) && u.hex === hex)
+      const shot = target && (this.view.blast?.shots ?? this.view.bites).get(target.instanceId)
       g.lineStyle(2.5, shot ? 0xffda84 : 0x94a6a9).strokePoints(vertices(end.x, end.y, 38), true)
       if (!shot) return
       g.lineStyle(2, 0xf6daff).strokePoints([this.positions.get(this.view.active.hex)!, end], false)
+      if (this.distracting) return
       for (const dest of shot.push) {
         const p = this.positions.get(dest)!
         g.lineStyle(2, 0xffda84).strokePoints(vertices(p.x, p.y, 35), true)
