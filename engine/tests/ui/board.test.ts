@@ -27,6 +27,7 @@ function graphics() {
     fillRect: vi.fn().mockReturnThis(),
     fillCircle: vi.fn().mockReturnThis(),
     strokeCircle: vi.fn().mockReturnThis(),
+    lineBetween: vi.fn().mockReturnThis(),
     fillTriangle: vi.fn().mockReturnThis(),
     setAngle: vi.fn().mockReturnThis(),
   }
@@ -52,7 +53,7 @@ test('сцена показує доступні цілі, два місця п�
     add: { graphics, container, text: () => ({ setOrigin: vi.fn() }) },
   })
   scene.draw(game.view, undefined, true)
-  expect(overlay.fillPoints).toHaveBeenCalledTimes(3)
+  expect(overlay.fillPoints).toHaveBeenCalledTimes(2)
   expect(container).toHaveBeenCalledTimes(5)
   // Друга група графіки в контейнері — персональна шкала HP героя.
   expect(container.mock.results.map(({ value }) => value.add.mock.calls.length)).toEqual([2, 2, 1, 1, 1])
@@ -69,5 +70,33 @@ test('сцена показує доступні цілі, два місця п�
   scene.draw(game.view, undefined, true)
   expect(enemy.destroy).toHaveBeenCalledOnce()
   expect(container).toHaveBeenCalledTimes(4)
-  expect(overlay.fillPoints).toHaveBeenCalledTimes(2)
+  expect(overlay.fillPoints).toHaveBeenCalledTimes(1)
+})
+
+test('на зайнятому Шипом гексі позначка Діоніса ширша за фігурку й не зникає від наведення', () => {
+  const data = loadContent()
+  data.spawns[4].hex = 'H5'
+  const rolls = [20, 11, 1, 1, 1]
+  const game = session(data, () => rolls.shift()!)
+  game.plan('B4')
+  game.confirm()
+  game.endTurn()
+  game.plan('B5')
+  game.confirm()
+  expect(game.view.active?.hex).toBe('B5')
+  const scene = new Alley(game.view, { pick: vi.fn(), rightClick: vi.fn(), point: vi.fn() })
+  const sights = graphics()
+  Object.assign(scene, {
+    overlay: graphics(),
+    sights,
+    track: graphics(),
+    steps: { setVisible: vi.fn() },
+    displayed: game.view,
+  })
+  scene.draw(game.view)
+  scene.trace('B5')
+  const { x, y } = center(data.cells.B5)
+  expect(sights.fillStyle).toHaveBeenCalledWith(0xbb162e, expect.any(Number))
+  expect(sights.strokeCircle).toHaveBeenCalledWith(x, y, 28)
+  expect(sights.clear).toHaveBeenCalledOnce()
 })

@@ -6,12 +6,12 @@ import { opportunityAttackers } from '../../src/core/opportunity'
 import { assassinRoute } from '../../src/core/assassin'
 
 const id='fighter_1', hero='dionys_1'
-function duel(hp=13) {
+function duel(hp?: number) {
   const data=loadContent()
   data.spawns=data.spawns.filter(s=>[hero,id].includes(s.instanceId))
   data.spawns[0].facing=1
   data.spawns[1].hex='B3'
-  data.profiles.cautious_fighter.maxHp=hp
+  if (hp !== undefined) data.profiles.cautious_fighter.maxHp = hp
   return data
 }
 

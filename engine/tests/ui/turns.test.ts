@@ -1,8 +1,17 @@
 // @vitest-environment happy-dom
-import { expect, test, vi } from 'vitest'
+import { expect, test, vi, afterEach, beforeEach } from 'vitest'
 import type { View } from '../../src/app'
 import { loadContent } from '../../src/content'
 import { mount } from '../../src/ui'
+
+beforeEach(() => vi.stubGlobal('matchMedia', () => ({ matches: true })))
+afterEach(() => vi.unstubAllGlobals())
+
+function mountFight(root: HTMLElement, content: ReturnType<typeof loadContent>) {
+  const unmount = mount(root, content)
+  root.querySelector<HTMLButtonElement>('[data-click=enterBattle]')!.click()
+  return unmount
+}
 
 const board = vi.hoisted(() => ({ rightClick: vi.fn(), pick: vi.fn(), draw: vi.fn() }))
 vi.mock('../../src/ui/terrain', () => ({ terrainName: {} }))
@@ -24,7 +33,7 @@ test('повторний клік підтверджує вибраний мар
   const root = document.createElement('div')
   document.body.append(root)
   const random = vi.spyOn(Math, 'random').mockReturnValue(0.45)
-  const unmount = mount(root, loadContent())
+  const unmount = mountFight(root, loadContent())
   const active = () => (board.draw.mock.calls.at(-1)![0] as View).active!
   try {
     board.pick('D6')
@@ -52,7 +61,7 @@ test('огляд, поворот, скасування, зміна ходу та
   const root = document.createElement('div')
   document.body.append(root)
   const random = vi.spyOn(Math, 'random').mockReturnValue(0.45)
-  const unmount = mount(root, loadContent())
+  const unmount = mountFight(root, loadContent())
   const query = (selector: string) => root.querySelector<HTMLElement>(selector)!
   const click = (cmd: string) => query(`[data-click="${cmd}"]`).click()
   const active = () => (board.draw.mock.calls.at(-1)![0] as View).active
@@ -75,7 +84,7 @@ test('огляд, поворот, скасування, зміна ходу та
     click('end')
     expect(active()?.instanceId).toBe('dionys_1')
     click('log')
-    expect(query('dialog').textContent).toContain('Стрілець пропускає хід')
+    expect(query('dialog').textContent).toContain('Стрілець → Шип · Лук')
     click('close')
     click('end')
     expect(query('#round').textContent).toBe('02')
@@ -89,6 +98,7 @@ test('огляд, поворот, скасування, зміна ходу та
     expect(query('#round').textContent).toBe('02')
     click('reset')
     click('restart')
+    click('enterBattle')
     expect(query('#round').textContent).toBe('01')
     expect(query('.turn[aria-current=true]').textContent).toBe('d4')
     expect(active()?.facing).toBe(0)
@@ -103,7 +113,7 @@ test('від вибору ворога до двох променів, пошт�
   const root = document.createElement('div')
   document.body.append(root)
   const random = vi.spyOn(Math, 'random').mockReturnValue(0.45)
-  const unmount = mount(root, loadContent())
+  const unmount = mountFight(root, loadContent())
   const query = (selector: string) => root.querySelector<HTMLElement>(selector)!
   const click = (cmd: string) => query(`[data-click="${cmd}"]`).click()
   const view = () => board.draw.mock.calls.at(-1)![0] as View
@@ -128,7 +138,7 @@ test('від вибору ворога до двох променів, пошт�
     expect(query('[data-click=close]').hidden).toBe(true)
     expect(query('dialog').dispatchEvent(new Event('cancel', { cancelable: true }))).toBe(false)
     click('damage')
-    expect(view().participants[2].hp).toBe(8)
+    expect(view().participants[2].hp).toBe(view().participants[2].profile.maxHp - 8)
     expect(query('dialog').textContent).toContain('8 силової шкоди')
     const description = query('.event-description').textContent!
     expect(description).toContain('8 шкоди')
@@ -140,15 +150,22 @@ test('від вибору ворога до двох променів, пошт�
     expect(view().participants[2].hex).toBe('K5')
     expect(query('#stop').hidden).toBe(false)
     board.pick('K5')
+    expect(query('#prompt').textContent).toContain('поза дальністю')
+    expect(root.querySelector('dialog')?.open).toBe(false)
+    board.pick('C5')
+    random.mockReturnValue(0.99)
     click('attack')
     click('damage')
     expect(query('dialog').textContent).toContain('Вибув')
     click('close')
     expect(query('#spell').hasAttribute('disabled')).toBe(true)
-    expect(view().participants[2].hp).toBe(0)
+    expect(view().participants[2].hp).toBe(view().participants[2].profile.maxHp - 8)
+    expect(view().participants[3].hp).toBe(0)
     click('log')
     expect(query('dialog').textContent).toContain(description)
-    expect(query('dialog').textContent).toContain('2d20 [10, 10] · Перешкода → 10 +3 (Харизма) +3 (Майстерність) = 16')
+    expect(query('dialog').textContent).toContain(
+      '2d20 [10, 10] · Перешкода → 10 +3 (Харизма) +3 (Майстерність) = 16',
+    )
     expect(query('dialog').textContent).toContain('1d10 [5] +3 (Болісний Постріл) = 8')
     expect(query('dialog').textContent).toContain(
       'Ряткидок Сили · 1d20 [10] +2 (Сила) = 12 проти DC 14 · Провал · I5 → J5 → K5',
@@ -164,7 +181,7 @@ test('вільні кидки відображають обидві грані �
   const root = document.createElement('div')
   document.body.append(root)
   const random = vi.spyOn(Math, 'random').mockReturnValue(0.45)
-  const unmount = mount(root, loadContent())
+  const unmount = mountFight(root, loadContent())
   const click = (selector: string) => root.querySelector<HTMLElement>(selector)!.click()
   try {
     const before = board.draw.mock.calls.at(-1)![0]
@@ -191,7 +208,7 @@ test('Головоріз підходить, Шип кидає Укус і ба�
   const root = document.createElement('div')
   document.body.append(root)
   const random = vi.spyOn(Math, 'random').mockReturnValue(0.45)
-  const unmount = mount(root, loadContent())
+  const unmount = mountFight(root, loadContent())
   const query = (selector: string) => root.querySelector<HTMLElement>(selector)!
   const click = (cmd: string) => query(`[data-click="${cmd}"]`).click()
   const view = () => board.draw.mock.calls.at(-1)![0] as View
@@ -199,7 +216,7 @@ test('Головоріз підходить, Шип кидає Укус і ба�
     expect(query('#bite').hasAttribute('disabled')).toBe(true)
     click('end')
     click('end')
-    expect(view().active).toMatchObject({ instanceId: 'shyp_1', hp: 17 })
+    expect(view().active).toMatchObject({ instanceId: 'shyp_1', hp: 11 })
     expect(query('#combat-note').textContent).toContain('Головоріз → Шип')
     click('bite')
     board.pick('D5')
@@ -219,7 +236,7 @@ test('Головоріз підходить, Шип кидає Укус і ба�
     board.pick('B6')
     expect(query('#prompt').textContent).toContain('Атака при нагоді')
     board.pick('B6')
-    expect(view().active).toMatchObject({ hex: 'B6', hp: 12 })
+    expect(view().active).toMatchObject({ hex: 'B6', hp: 6 })
     expect(query('#combat-note').textContent).toContain('Атака при нагоді')
     click('log')
     expect(query('dialog').textContent).toContain('Ривок')
@@ -237,14 +254,17 @@ test('після поразки «Ні» залишає поле та журна
   const root = document.createElement('div')
   document.body.append(root)
   const random = vi.spyOn(Math, 'random').mockReturnValue(0.55)
-  const unmount = mount(root, data)
+  const unmount = mountFight(root, data)
   const click = (cmd: string) => root.querySelector<HTMLElement>(`[data-click="${cmd}"]`)!.click()
   const view = () => board.draw.mock.calls.at(-1)![0] as View
   try {
+    expect(view().active?.profileId).toBe('shyp')
     click('end')
-    expect(view().active?.profileId).toBe('dionys')
-    for (let n = 0; n < 3 && !view().defeat; n++) click('end')
     expect(view().defeat).toBe(true)
+    expect(root.querySelector('dialog')?.open).toBe(true)
+    expect(root.querySelector('#dialog-title')?.textContent).toBe('Журнал подій')
+    expect(root.querySelector('.journal-entries p')?.textContent).toContain('Поразка')
+    expect(root.querySelector('[data-click=copyLog]')).toBeTruthy()
     expect(root.querySelector('dialog')?.textContent).toContain('Повторити сутичку?')
     click('close')
     click('log')
@@ -253,9 +273,229 @@ test('після поразки «Ні» залишає поле та журна
     click('close')
     click('reset')
     click('restart')
+    click('enterBattle')
     expect(view().defeat).toBeFalsy()
     expect(view().round).toBe(1)
     expect(view().participants.every((p) => p.hp === p.profile.maxHp)).toBe(true)
+  } finally {
+    random.mockRestore()
+    unmount()
+    root.remove()
+  }
+})
+
+test('перемога відкриває журнал після останнього удару, копія містить усі записи від ініціативи', async () => {
+  const data = loadContent()
+  data.spawns = data.spawns.slice(0, 3)
+  data.profiles.thug.maxHp = 1
+  const root = document.createElement('div')
+  document.body.append(root)
+  const random = vi.spyOn(Math, 'random').mockReturnValue(0.45).mockReturnValueOnce(0.99)
+  const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
+  const unmount = mountFight(root, data)
+  const click = (cmd: string) => root.querySelector<HTMLElement>(`[data-click="${cmd}"]`)!.click()
+  try {
+    click('spell')
+    board.pick('I5')
+    click('attack')
+    click('damage')
+    expect(root.querySelector('dialog')?.open).toBe(true)
+    expect(root.querySelector('#dialog-title')?.textContent).toBe('Журнал подій')
+    const entries = Array.from(root.querySelectorAll('.journal-entries p'), (p) => p.textContent)
+    expect(entries[0]).toContain('Перемога')
+    expect(entries.at(-1)).toContain('Ініціатива')
+    expect(write).not.toHaveBeenCalled()
+    click('copyLog')
+    await Promise.resolve()
+    expect(write).toHaveBeenCalledTimes(1)
+    const lines = write.mock.calls[0][0].split('\n')
+    expect(lines[0]).toContain(data.name)
+    expect(lines.slice(1)).toEqual([...entries].reverse())
+    expect(lines.some((line) => line.includes('Шкода') && line.includes('Вибув'))).toBe(true)
+    expect(root.querySelector('[data-click=copyLog]')?.textContent).toContain('Скопійовано')
+    click('close')
+    click('log')
+    expect(root.querySelector('.journal-entries p')?.textContent).toBe(entries[0])
+    click('restart')
+    click('enterBattle')
+    click('log')
+    expect(root.querySelector('.journal-entries')?.textContent).not.toContain('Перемога')
+  } finally {
+    write.mockRestore()
+    random.mockRestore()
+    unmount()
+    root.remove()
+  }
+})
+
+test('якщо буфер обміну недоступний, журнал під час бою виділений для ручного копіювання', async () => {
+  const root = document.createElement('div')
+  document.body.append(root)
+  const random = vi.spyOn(Math, 'random').mockReturnValue(0.45)
+  const write = vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'))
+  const unmount = mountFight(root, loadContent())
+  try {
+    root.querySelector<HTMLButtonElement>('[data-click=log]')!.click()
+    expect(root.querySelector('.journal-replay')).toBeNull()
+    root.querySelector<HTMLButtonElement>('[data-click=copyLog]')!.click()
+    await Promise.resolve()
+    const field = root.querySelector('textarea')!
+    expect(field.parentElement?.hidden).toBe(false)
+    expect(field.value).toContain('Ініціатива')
+    expect(field.selectionStart).toBe(0)
+    expect(field.selectionEnd).toBe(field.value.length)
+  } finally {
+    write.mockRestore()
+    random.mockRestore()
+    unmount()
+    root.remove()
+  }
+})
+
+test('втеча останнього супротивника також відкриває журнал з єдиним записом перемоги', () => {
+  const data = loadContent()
+  data.spawns = data.spawns.filter((u) => u.side === 'heroes' || u.profileId === 'cautious_fighter')
+  data.profiles.cautious_fighter.maxHp = 1
+  const root = document.createElement('div')
+  document.body.append(root)
+  const random = vi.spyOn(Math, 'random').mockReturnValue(0.45)
+  const unmount = mountFight(root, data)
+  try {
+    root.querySelector<HTMLButtonElement>('[data-click=end]')!.click()
+    const text = root.querySelector('.journal-entries')?.textContent
+    expect(text?.match(/Перемога/g)).toHaveLength(1)
+    expect(text).toContain('Вбивця втік')
+  } finally {
+    random.mockRestore()
+    unmount()
+    root.remove()
+  }
+})
+
+test('п’ять портретів і кидків, натискання «До бою», поява черги, аж потім ходи ворогів', () => {
+  vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  const root = document.createElement('div')
+  document.body.append(root)
+  const rolls = [0.06, 0.21, 0.61, 0.91, 0.06, 0.51, 0.55, 0.61, 0.72]
+  const random = vi.spyOn(Math, 'random').mockImplementation(() => rolls.shift() ?? 0)
+  const unmount = mount(root, loadContent())
+  const current = () => board.draw.mock.calls.at(-1)![0] as View
+  const click = (cmd: string) => root.querySelector<HTMLButtonElement>(`[data-click="${cmd}"]`)!.click()
+  try {
+    const dialog = root.querySelector('dialog')!
+    expect(dialog.open).toBe(true)
+    expect(dialog.querySelectorAll('.portrait img')).toHaveLength(5)
+    expect(dialog.querySelectorAll('.initiative-die')).toHaveLength(5)
+    expect(dialog.querySelectorAll('.initiative-roll.rolled')).toHaveLength(0)
+    expect(dialog.dispatchEvent(new Event('cancel', { cancelable: true }))).toBe(false)
+    vi.advanceTimersByTime(1100)
+    expect(dialog.querySelectorAll('.initiative-roll.rolled')).toHaveLength(1)
+    vi.advanceTimersByTime(9000)
+    expect(dialog.querySelectorAll('.initiative-roll.rolled')).toHaveLength(5)
+    expect(dialog.querySelector('.initiative-first')?.textContent).toContain('Вбивця')
+    expect(random).toHaveBeenCalledTimes(5)
+    expect(current().events).toEqual([])
+    expect(current().active).toBeUndefined()
+    click('enterBattle')
+    expect(dialog.open).toBe(false)
+    expect(root.inert).toBe(true)
+    vi.advanceTimersByTime(430)
+    expect(Array.from(root.querySelectorAll('.turn.revealed'), (t) => t.textContent)).toEqual([
+      'c21',
+      'g14',
+      'd8',
+    ])
+    click('end')
+    board.pick('D6')
+    expect(random).toHaveBeenCalledTimes(5)
+    vi.advanceTimersByTime(480)
+    expect(root.querySelectorAll('.turn.revealed')).toHaveLength(5)
+    expect(current().active).toBeUndefined()
+    vi.advanceTimersByTime(600)
+    expect(root.inert).toBe(false)
+    expect(current().active?.profileId).toBe('shyp')
+    expect(random).toHaveBeenCalledTimes(9)
+    click('log')
+    expect(dialog.textContent).toContain('Вбивця · 19 + 2 = 21')
+    expect(dialog.textContent).toContain('Вбивця → Діоніс')
+  } finally {
+    unmount()
+    random.mockRestore()
+    vi.useRealTimers()
+    root.remove()
+  }
+})
+
+test('Туманний Крок показує ліміт, дозволяє змінити вибір і скасувати до підтвердження', () => {
+  const root = document.createElement('div')
+  document.body.append(root)
+  const random = vi.spyOn(Math, 'random').mockReturnValue(0.45).mockReturnValueOnce(0.99)
+  const unmount = mountFight(root, loadContent())
+  const control = (id: string) => root.querySelector<HTMLButtonElement>(`[data-click="${id}"]`)!
+  const view = () => board.draw.mock.calls.at(-1)![0] as View
+  try {
+    expect(control('mistyStep').textContent).toContain('1/1')
+    control('mistyStep').click()
+    board.pick('C6')
+    expect(root.querySelector<HTMLElement>('#buttons')!.hidden).toBe(true)
+    board.pick('H5')
+    expect(view().active?.hex).toBe('B5')
+    board.rightClick('H5')
+    expect(control('mistyStep').disabled).toBe(false)
+    control('mistyStep').click()
+    board.pick('H5')
+    board.pick('D5')
+    expect(root.querySelector('#prompt')?.textContent).toContain('B5 → D5')
+    board.pick('D5')
+    expect(view().active).toMatchObject({ hex: 'D5', movementFt: 30, actionAvailable: true })
+    expect(control('mistyStep').textContent).toContain('0/1')
+    expect(control('mistyStep').disabled).toBe(true)
+    expect(control('spell').disabled).toBe(false)
+    control('log').click()
+    expect(root.querySelector('dialog')?.textContent).toContain('Туманний Крок · B5 → D5 · Бонусна дія')
+    control('close').click()
+    control('reset').click()
+    control('restart').click()
+    control('enterBattle').click()
+    expect(control('mistyStep').hidden).toBe(true)
+    control('end').click()
+    expect(control('mistyStep').textContent).toContain('1/1')
+    control('mistyStep').click()
+    board.pick('D5')
+    control('confirm').click()
+    expect(view().active?.hex).toBe('D5')
+    expect(view().events.some((event) => event.kind === 'strike')).toBe(false)
+  } finally {
+    random.mockRestore()
+    unmount()
+    root.remove()
+  }
+})
+
+test('попередження про приціл до підтвердження Кроку та постріл у журналі після появи', () => {
+  const data = loadContent()
+  data.spawns[4].hex = 'H5'
+  const root = document.createElement('div')
+  document.body.append(root)
+  const random = vi.spyOn(Math, 'random').mockReturnValue(0.45).mockReturnValueOnce(0.99)
+  const unmount = mountFight(root, data)
+  try {
+    board.pick('B4')
+    board.pick('B4')
+    root.querySelector<HTMLButtonElement>('#mistyStep')!.click()
+    board.pick('B5')
+    expect(root.querySelector('#prompt.danger')?.textContent).toContain('Під прицілом')
+    board.pick('B5')
+    const view = board.draw.mock.calls.at(-1)![0] as View
+    expect(view.active).toMatchObject({ hex: 'B5', hp: 32, movementFt: 25, bonusActionAvailable: false })
+    expect(view.events[0].kind).toBe('mistyStep')
+    expect(view.events[1]).toMatchObject({
+      kind: 'strike',
+      melee: { strike: { reaction: true, ranged: true } },
+    })
+    root.querySelector<HTMLButtonElement>('[data-click=log]')!.click()
+    expect(root.querySelector('dialog')?.textContent).toContain('Насторожі · Лук · B5')
   } finally {
     random.mockRestore()
     unmount()

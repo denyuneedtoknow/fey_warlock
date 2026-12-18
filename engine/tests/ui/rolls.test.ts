@@ -7,7 +7,7 @@ import { blastDescription, resultPanel } from '../../src/ui/rolls'
 import templates from '../../../content/text/combat.json'
 
 test('результати атаки мають окремі видимі позначки та описи', () => {
-  const game = session(loadContent(), (sides) => Math.min(10,sides))
+  const game = session(loadContent(), (sides) => Math.min(10, sides))
   game.endTurn()
   const shot = game.view.blast!.shots.get('thug_1')!
   const unit = game.view.participants.find((p) => p.instanceId === 'thug_1')!
@@ -15,14 +15,14 @@ test('результати атаки мають окремі видимі по�
   const div = document.createElement('div')
   for (const hit of ['hit', 'critical', 'miss'] as Hit[]) {
     const roll = { ...base, hit }
-    div.innerHTML = resultPanel(roll, unit, shot, false, true, false)
+    div.innerHTML = resultPanel(roll, unit, shot, false, true)
     const result = div.querySelector('.combat-result')!
     expect(result.classList.contains(hit === 'miss' ? 'failure' : 'success')).toBe(true)
     expect(result.querySelector('.result-icon')?.textContent).toBe(hit === 'miss' ? '×' : '✓')
     expect(result.textContent).toContain(blastDescription(roll))
   }
   const damage = { ...shot.damage, faces: [5], kept: 5, total: 8 }
-  div.innerHTML = resultPanel(damage, unit, shot, false, true, false)
+  div.innerHTML = resultPanel(damage, unit, shot, false, true)
   expect(div.querySelector('.event-description')?.textContent).toContain('8 шкоди')
 })
 

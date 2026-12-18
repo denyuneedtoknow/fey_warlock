@@ -16,9 +16,13 @@ import { Alley, createGame } from './board'
 import { terrainName } from './terrain'
 import { card, escape, facing, turnOrder, help, layout, member, movement } from './panels'
 import { icon } from './icons'
+import { copyJournal, journalPanel } from './journal'
+import { showInitiative, revealOrder } from './initiative'
 
 export function mount(root: HTMLElement, content: Content) {
-  const app = session(content)
+  const app = session(content, undefined, { waitForStart: true })
+  let opening: 'rolls' | 'order' | undefined
+  let stopAnimation: (() => void) | undefined
   const heroes = app.view.participants.filter((p) => p.side === 'heroes')
   root.innerHTML = layout(content.name)
   const get = (id: string) => root.querySelector<HTMLElement>('#' + id)!
@@ -27,6 +31,7 @@ export function mount(root: HTMLElement, content: Content) {
   const log: string[] = []
   let cursor = heroes[0].hex
   let aiming = false
+  let stepping = false
   let selected: Shot | undefined
   let selectedStrike: Strike | undefined
   let distracting = false
@@ -60,6 +65,17 @@ export function mount(root: HTMLElement, content: Content) {
     if (app.view.victory) return 'Перемога! Солоний провулок вільний.'
     if (app.view.defeat) return 'Поразка · Обидва герої вибули'
     if (!active) return ''
+    const mist = app.view.mistyStep
+    if (stepping && mist) {
+      if (!hex)
+        return `${mist.spell.name} · До ${mist.spell.rangeFt / step} гексів · Бонусна дія · Раз за бій`
+      if (!mist.targets.has(hex)) return hex + ' · Оберіть підсвічений вільний гекс'
+      const watched = app.view.participants.some(
+        (u) => u.watch?.targetId === active.instanceId && u.watch.hex === hex,
+      )
+      if (watched) get('prompt').classList.add('danger')
+      return `${mist.spell.name} · ${active.hex} → ${hex} · Бонусна дія${watched ? ' · Під прицілом!' : ' · Без атаки при нагоді'}`
+    }
     if (aiming && !blast) {
       const unit = hex && at(hex)
       const strike = unit && app.view.bites.get(unit.instanceId)
@@ -72,9 +88,14 @@ export function mount(root: HTMLElement, content: Content) {
       const shot = unit && blast.shots.get(unit.instanceId)
       if (shot) return unit.profile.name + ' · ' + shotHint(shot)
       if (unit && unit.side === 'enemies') return 'Ціль поза дальністю або за перешкодою.'
-      return `Промінь ${blast.beam} з ${blast.spell.beams} · Оберіть підсвіченого ворога`
+      return `Промінь ${blast.beam} з ${blast.spell.beams} · До ${blast.spell.rangeFt / step} гексів · Оберіть підсвіченого ворога`
     }
     const unit = hex && at(hex)
+    const mark = hex && app.view.participants.find((u) => u.watch?.hex === hex)?.watch
+    if (mark && (unit || !routes.has(mark.hex) || mark.targetId !== active.instanceId)) {
+      if (mark.targetId === active.instanceId) get('prompt').classList.add('danger')
+      return mark.hex + ' · Під прицілом · Ціль — ' + name(mark.targetId)
+    }
     if (unit) return hex + ' · ' + unit.profile.name + ' · Картка'
 
     if (hex && content.cells[hex].terrain !== '.')
@@ -84,15 +105,28 @@ export function mount(root: HTMLElement, content: Content) {
     const path = routes.get(hex)
     if (!path) return hex + ' · За межами руху'
     const threats = app.threats(path)
-    if (threats.length) get('prompt').classList.add('danger')
+    const watch = app.view.participants.find(
+      (u) => u.watch?.targetId === active.instanceId && path.includes(u.watch.hex),
+    )?.watch
+    if (threats.length || watch) get('prompt').classList.add('danger')
     const warning = threats.length
       ? ' · Атака при нагоді — ' + threats.map((u) => u.profile.name).join(', ')
       : ''
-    return active.hex + ' → ' + hex + ' · ' + path.length * step + ' фт' + warning
+    return (
+      active.hex +
+      ' → ' +
+      hex +
+      ' · ' +
+      path.length * step +
+      ' фт' +
+      warning +
+      (watch ? ' · Під прицілом — ' + watch.hex : '')
+    )
   }
 
   function point(hex?: Hex) {
-    if (app.path || dialog.open) return
+    if (app.path || dialog.open || opening) return
+    if (app.landing) hex = app.landing
     scene.trace(hex)
     get('prompt').classList.remove('danger')
     get('prompt').textContent = hint(hex)
@@ -123,7 +157,7 @@ export function mount(root: HTMLElement, content: Content) {
     }
     if (!active) {
       get('movement').textContent = ''
-      board.setAttribute('aria-label', app.view.defeat ? 'Поразка' : 'Перемога')
+      board.setAttribute('aria-label', opening ? 'Поле бою' : app.view.defeat ? 'Поразка' : 'Перемога')
     }
     const roll = app.view.lastRoll
     const save = get('save')
@@ -137,14 +171,15 @@ export function mount(root: HTMLElement, content: Content) {
     }
     get('count').textContent = String(log.length)
     controls()
-    scene.draw(app.view, dialog.open, aiming, distracting)
+    scene.draw(app.view, dialog.open, aiming, distracting, stepping)
     point()
   }
 
   function controls() {
     const { blast, cast, active, bites, melee } = app.view
     const finished = !active
-    const hidden = aiming || !!app.path || finished || !!melee
+    const targeting = aiming || stepping
+    const hidden = targeting || !!app.path || finished || !!melee
     get('abilities').hidden = hidden
     for (const id of ['bite', 'distract']) {
       const btn = get(id) as HTMLButtonElement
@@ -166,17 +201,38 @@ export function mount(root: HTMLElement, content: Content) {
     spell.hidden = !blast || hidden
     spell.disabled = !blast?.shots.size
     spell.title =
-      blast?.blocked || (spell.disabled ? 'Немає видимих цілей' : 'Два промені · одна дія · без слота')
-    get('buttons').hidden = !app.path
+      blast?.blocked ||
+      (spell.disabled || !blast
+        ? 'Немає видимих цілей у межах дальності'
+        : `До ${blast.spell.rangeFt / app.view.step} гексів · Два промені · Одна дія · Без слота`)
+    const mist = app.view.mistyStep
+    const stepButton = get('mistyStep') as HTMLButtonElement
+    stepButton.hidden = hidden || !mist
+    stepButton.disabled = !mist?.targets.size
+    if (mist) {
+      stepButton.textContent = `${mist.spell.name} ${mist.remaining}/${mist.spell.usesPerEncounter}`
+      stepButton.title =
+        mist.blocked ??
+        (stepButton.disabled
+          ? 'Немає вільних видимих гексів'
+          : `Бонусна дія · До ${mist.spell.rangeFt / app.view.step} гексів · Без слота та атаки при нагоді`)
+    }
+    get('buttons').hidden = !app.path && !app.landing
     get('end').hidden = hidden
-    get('stop').hidden = !aiming
+    get('stop').hidden = !targeting || !!app.landing
     get('stop').textContent = cast ? 'Пропустити промінь' : 'Скасувати'
-    get('movement').hidden = aiming || finished
-    get('prompt').classList.toggle('aiming', aiming || finished)
+    get('movement').hidden = targeting || finished
+    get('prompt').classList.toggle('aiming', targeting || finished)
   }
 
   function cancel() {
     if (dialog.open) return
+    if (stepping) {
+      stepping = false
+      app.cancel()
+      redraw()
+      return
+    }
     if (aiming) {
       if (!app.view.cast) {
         aiming = false
@@ -202,18 +258,18 @@ export function mount(root: HTMLElement, content: Content) {
     const error = step === 'attack' ? app.attack(shot.targetId) : app.damage()
     if (error) return show('Кидок недоступний', escape(error))
     report()
-    const { cast, lastRoll, victory } = app.view
+    const { cast, lastRoll } = app.view
     const unit = target(shot)
     log.unshift(
       `Діоніс · ${spell.name} · ${title} · ${step === 'damage' ? 'Шкода' : 'На влучання'} · ${rollLog(lastRoll!)}${unit.hp ? '' : ' · Вибув'}`,
     )
     log.unshift(blastDescription(lastRoll!))
-    if (victory) log.unshift('Перемога! Солоний провулок вільний.')
+    if (finishBattle()) return
     aiming = !!cast && !cast.pending
     redraw()
     show(
       'Діоніс → ' + unit.profile.name + ' · Промінь ' + beam,
-      resultPanel(lastRoll!, unit, shot, cast?.pending?.step === 'push', aiming, !!victory),
+      resultPanel(lastRoll!, unit, shot, cast?.pending?.step === 'push', aiming),
     )
   }
 
@@ -248,8 +304,14 @@ export function mount(root: HTMLElement, content: Content) {
       if (event.kind === 'blast') continue // Опис променя й кидок уже додає roll().
       if (event.kind === 'strike') {
         const { strike, step } = event.melee
-        const prefix = strike.sneak ? `Підлий удар ${strike.sneak}/2 · ` : strike.reaction ? 'Атака при нагоді · ' : ''
-        const label = prefix + strike.name
+        const prefix = strike.sneak
+          ? `Підлий удар ${strike.sneak}/2 · `
+          : strike.reaction
+            ? strike.ranged
+              ? 'Насторожі · '
+              : 'Атака при нагоді · '
+            : ''
+        const label = prefix + strike.name + (strike.ranged && strike.reaction ? ' · ' + strike.to : '')
         const who = name(strike.attackerId) + ' → ' + name(strike.targetId)
         const result = meleeDescription(event)
         const outcome = step === 'damage' && !event.hp ? ' · 0 HP' : ''
@@ -258,6 +320,8 @@ export function mount(root: HTMLElement, content: Content) {
         if (participant(strike.attackerId).side === 'enemies' && event.roll.hit !== 'hit') {
           messages.push(`${prefix}${who} · ${result}${outcome}`)
         }
+      } else if (event.kind === 'mistyStep') {
+        log.unshift(`${name(event.actorId)} · Туманний Крок · ${event.from} → ${event.to} · Бонусна дія`)
       } else if (event.kind === 'move') {
         const route = [event.from, ...event.path].join(' → ')
         log.unshift(
@@ -271,7 +335,20 @@ export function mount(root: HTMLElement, content: Content) {
         const message = name(event.actorId) + ' втік із поля бою · ' + event.hex
         log.unshift(message)
         messages.push(message)
-        if (app.view.victory) log.unshift('Перемога! Солоний провулок вільний.')
+      } else if (event.kind === 'watch') {
+        const message = event.active
+          ? `${name(event.actorId)} · Насторожі · ${event.hex} · ${name(event.targetId)}`
+          : `${name(event.actorId)} · Приціл знято · ${event.hex}`
+        log.unshift(message)
+        messages.push(message)
+      } else if (event.kind === 'retreat') {
+        const result = event.success ? 'Безпечний вихід' : 'Можлива атака при нагоді'
+        log.unshift(`${name(event.actorId)} · Відступ · ${rollLog(event.roll)} · ${result}`)
+        messages.push(`Відступ · ${event.roll.total} · ${result}`)
+      } else if (event.kind === 'wait' && participant(event.actorId).watch) {
+        log.unshift(
+          `Раунд ${event.round} · ${name(event.actorId)} тримає приціл на ${participant(event.actorId).watch!.hex}`,
+        )
       } else if (event.kind === 'rage') {
         const message = name(event.actorId) + ' впадає в лють'
         log.unshift(message)
@@ -303,47 +380,77 @@ export function mount(root: HTMLElement, content: Content) {
     if (error) return show('Кидок недоступний', escape(error))
     aiming = false
     report()
-    const { events, melee, victory, active, round } = app.view
+    const { events, melee, active, round } = app.view
     const result = events.find((e) => e.kind === 'strike')
-    if (victory) log.unshift('Перемога! Солоний провулок вільний.')
+    if (finishBattle()) return
     if (!melee && strike.reaction && active)
       log.unshift(`Раунд ${round} · Ходить ${active.profile.name}`)
-    if (app.view.defeat) dialog.close()
     redraw()
-    if (app.view.defeat) return promptDefeat()
     if (melee?.step === 'attack') return show(meleeTitle(melee.strike), meleePanel(melee.strike, melee))
     show(meleeTitle(strike), meleePanel(strike, melee, result))
   }
 
-  function promptDefeat() {
+  function finishBattle() {
+    const { victory, defeat, attemptId } = app.view
+    if (!victory && !defeat) return false
+    log.unshift(victory ? 'Перемога! Солоний провулок вільний.' : 'Поразка · Обидва герої вибули')
+    aiming = false
+    if (dialog.open) dialog.close()
+    redraw()
     scene.afterEffects(() => {
-      if (app.view.defeat && !dialog.open) commands.reset()
+      if (!signal.aborted && app.view.attemptId === attemptId && !dialog.open) commands.log()
     })
+    return true
   }
 
   function beginTurn() {
-    const { active, round, melee, defeat } = app.view
+    const { active, round, melee } = app.view
     report()
-    if (defeat) log.unshift('Поразка · Обидва герої вибули')
-    else if (active && !melee) log.unshift(`Раунд ${round} · Ходить ${active.profile.name}`)
+    if (finishBattle()) return
+    if (active && !melee) log.unshift(`Раунд ${round} · Ходить ${active.profile.name}`)
     redraw()
-    if (defeat) return promptDefeat()
     if (melee) show(meleeTitle(melee.strike), meleePanel(melee.strike, melee))
   }
 
   function beginBattle() {
+    opening = 'rolls'
+    stepping = false
     aiming = false
     selected = undefined
     selectedStrike = undefined
     distracting = false
     log.length = 0
     log.push('Ініціатива · ' + turnOrder(app.view).summary)
-    beginTurn()
+    note('')
+    scene.trace()
+    get('prompt').classList.remove('danger')
+    get('prompt').textContent = 'Визначаємо чергу ходів…'
+    redraw()
+    stopAnimation = showInitiative(dialog, app.view)
+  }
+
+  function enterBattle() {
+    if (opening !== 'rolls') return
+    stopAnimation?.()
+    opening = 'order'
+    dialog.close()
+    dialog.classList.remove('initiative-screen', 'rolled')
+    dialog.replaceChildren()
+    root.inert = true
+    const first = app.view.order[0]
+    get('prompt').textContent = 'Перший хід · ' + name(first.actorId)
+    stopAnimation = revealOrder(get('turns'), () => {
+      root.inert = false
+      opening = undefined
+      app.begin()
+      beginTurn()
+      if (!dialog.open) board.focus({ preventScroll: true })
+    })
   }
 
   function rightClick(hex: Hex) {
-    if (dialog.open) return
-    if (app.path || aiming) return cancel()
+    if (opening || dialog.open) return
+    if (app.path || aiming || stepping) return cancel()
     if (!app.view.active) return
     const error = app.face(hex)
     if (error) {
@@ -357,8 +464,17 @@ export function mount(root: HTMLElement, content: Content) {
   }
 
   function pick(hex: Hex) {
-    if (dialog.open) return
+    if (opening || dialog.open) return
     cursor = hex
+    if (stepping) {
+      if (app.landing === hex) return confirm()
+      app.cancel()
+      app.planMistyStep(hex)
+      point(hex)
+      controls()
+      board.focus({ preventScroll: true })
+      return
+    }
     const unit = at(hex)
     if (aiming) {
       point(hex)
@@ -388,10 +504,10 @@ export function mount(root: HTMLElement, content: Content) {
   }
 
   function confirm() {
-    const path = app.path,
-      actor = app.view.active
-    if (!path || !actor) return
+    const actor = app.view.active
+    if ((!app.path && !app.landing) || !actor) return
     const error = app.confirm()
+    stepping = false
     if (error) {
       cancel()
       get('prompt').textContent = error
@@ -406,10 +522,12 @@ export function mount(root: HTMLElement, content: Content) {
   }
 
   const commands: Record<string, () => void> = {
+    enterBattle,
     bite: () => aimShyp(false),
     distract: () => aimShyp(true),
     provoke: () => {
       if (!selectedStrike || app.distract(selectedStrike.targetId)) return
+      report()
       const message = 'Шип відволікає ворога · ' + name(selectedStrike.targetId)
       log.unshift(message)
       note(message)
@@ -426,6 +544,12 @@ export function mount(root: HTMLElement, content: Content) {
       redraw()
     },
     melee: rollMelee,
+    mistyStep: () => {
+      if (!app.view.mistyStep?.targets.size || app.path || aiming) return
+      stepping = true
+      redraw()
+      board.focus({ preventScroll: true })
+    },
     spell: () => {
       distracting = false
       if (!app.view.blast?.shots.size || app.path) return
@@ -434,6 +558,7 @@ export function mount(root: HTMLElement, content: Content) {
       board.focus({ preventScroll: true })
     },
     stop: () => {
+      if (stepping) return commands.cancel()
       if (app.view.cast) {
         if (app.skip()) return
         log.unshift('Діоніс · Другий промінь пропущено')
@@ -455,7 +580,7 @@ export function mount(root: HTMLElement, content: Content) {
     },
     initiative: () => show('Ініціатива', turnOrder(app.view).details),
     end: () => {
-      if (app.path || app.endTurn()) return
+      if (stepping || app.path || app.endTurn()) return
       beginTurn()
       board.focus({ preventScroll: true })
     },
@@ -470,12 +595,12 @@ export function mount(root: HTMLElement, content: Content) {
       dialog.close()
       app.reset()
       beginBattle()
-      board.focus({ preventScroll: true })
     },
     close: () => {
       if (!locked()) dialog.close()
     },
-    log: () => show('Журнал подій', log.map((text) => '<p>' + escape(text) + '</p>').join('')),
+    log: () => show('Журнал подій', journalPanel(app.view, log)),
+    copyLog: () => void copyJournal(dialog, app.view, log),
     confirm,
     cancel: () => {
       cancel()
@@ -489,6 +614,7 @@ export function mount(root: HTMLElement, content: Content) {
       const btn = (event.target as Element).closest('button')
       if (!btn) return
       const { detail, click } = btn.dataset
+      if (opening && click !== 'enterBattle') return
       if (btn.dataset.die || btn.dataset.mode) {
         if (btn.dataset.die) {
           die = Number(btn.dataset.die) as Die
@@ -505,33 +631,37 @@ export function mount(root: HTMLElement, content: Content) {
   dialog.addEventListener(
     'cancel',
     (event) => {
-      if (locked()) event.preventDefault()
+      if (opening || locked()) event.preventDefault()
     },
     { signal },
   )
   dialog.addEventListener(
     'close',
     () => {
-      if (dialog.open) return
-      scene.draw(app.view, false, aiming, distracting)
+      if (opening || dialog.open) return
+      scene.draw(app.view, false, aiming, distracting, stepping)
       point()
-      if (aiming) board.focus({ preventScroll: true })
+      if (aiming || stepping) board.focus({ preventScroll: true })
     },
     { signal },
   )
   document.addEventListener(
     'keydown',
     (event) => {
-      if (dialog.open || event.altKey || event.metaKey || event.ctrlKey) return
+      if (opening || dialog.open || event.altKey || event.metaKey || event.ctrlKey) return
       const key = event.key
       if (key === 'Escape') cancel()
       else if (key === '1' || key === '2') {
         const hero = heroes[Number(key) - 1]
         if (hero) details(hero.instanceId)
       } else if (event.code === 'KeyI' && app.view.active) details(app.view.active.instanceId)
-      else if (event.code === 'KeyF' && !event.repeat && !app.path && !aiming) rightClick(cursor)
+      else if (event.code === 'KeyF' && !event.repeat && !app.path && !aiming && !stepping)
+        rightClick(cursor)
       else if (key.startsWith('Arrow')) {
-        if (!aiming) cancel()
+        if (stepping) {
+          app.cancel()
+          controls()
+        } else if (!aiming) cancel()
         board.focus({ preventScroll: true })
         const x = cursor.charCodeAt(0) + (key === 'ArrowRight' ? 1 : key === 'ArrowLeft' ? -1 : 0)
         const n = Number(cursor.slice(1)) + (key === 'ArrowDown' ? 1 : key === 'ArrowUp' ? -1 : 0)
@@ -540,7 +670,7 @@ export function mount(root: HTMLElement, content: Content) {
         point(cursor)
       } else if ((key === 'Enter' || key === ' ') && document.activeElement === board) {
         if (!event.repeat) {
-          if (app.path) confirm()
+          if (app.path || app.landing) confirm()
           else pick(cursor)
         }
       } else return
@@ -551,6 +681,9 @@ export function mount(root: HTMLElement, content: Content) {
   beginBattle()
   return () => {
     abort.abort()
+    stopAnimation?.()
+    root.inert = false
+    if (dialog.open) dialog.close()
     game.destroy(true)
   }
 }

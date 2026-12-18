@@ -42,7 +42,7 @@ test.each([
   expect(game.view.routes.size).toBe(0)
   expect(game.bite(thug)).toBeTruthy()
   game.meleeRoll()
-  expect(unit(thug).hp).toBe(11)
+  expect(unit(thug).hp).toBe(unit(thug).profile.maxHp - 5)
   expect(game.view.melee?.step).toBe('push')
   game.meleeRoll()
   expect(unit(thug)).toMatchObject({ hex, reactionAvailable: true })
@@ -75,7 +75,7 @@ test('промах витрачає дію і не потребує кидка �
   expect(game.view.lastRoll?.hit).toBe('miss')
   expect(game.view.melee).toBeUndefined()
   expect(unit(dog).actionAvailable).toBe(false)
-  expect(unit(thug).hp).toBe(16)
+  expect(unit(thug).hp).toBe(unit(thug).profile.maxHp)
 })
 
 test('перешкода зупиняє поштовх, кидок не потрібен за заблокованого першого гекса', () => {
@@ -133,8 +133,8 @@ test('смертельна реакція перериває маршрут до
 })
 
 test('порятунок спрацьовує один раз, друге падіння Діоніса та загибель Шипа завершують бій', () => {
-  const { game, unit } = fight([10, 5, 20, 1, 19, 2, 19, 2, 19, 2], (data) => {
-    data.spawns = data.spawns.filter(u=>u.profileId !== 'cautious_fighter')
+  const { game, unit } = fight([10, 5, 20, 19, 2, 19, 2, 19, 2], (data) => {
+    data.spawns = data.spawns.filter((u) => u.side === 'heroes' || u.instanceId === thug)
     data.spawns[2].hex = 'B6'
     data.spawns[1].hex = 'J7'
     data.profiles.dionys.maxHp = 2
@@ -177,18 +177,22 @@ test('Відволікти змушує переслідувати Шипа. К�
   expect(unit(hero).reactionAvailable).toBe(true)
 })
 
-test('Лють Головоріза вмикається нижче половини HP і підсилює два наступні удари', () => {
-  const { game, unit } = fight([20, 1, 15, 1, 12, 5, 10, 1, 15, 1, 15, 1, 15, 1], (data) => {
-    data.spawns = data.spawns.filter(u=>u.profileId !== 'cautious_fighter')
+test.each([
+  { face: 6, hp: 9, rage: undefined },
+  { face: 7, hp: 8, rage: 2 },
+])('Лють Головоріза за $hp HP після першого променя та тривалість бонусу', ({ face, hp, rage }) => {
+  const { game, unit } = fight([20, 1, 15, 12, face, 10, 1, 15, 1, 15, 1, 15, 1], (data) => {
+    data.spawns = data.spawns.filter((u) => u.side === 'heroes' || u.instanceId === thug)
     data.spawns[2].hex = 'I5'
   })
   game.attack(thug)
   game.damage()
-  expect(unit(thug).hp).toBe(8)
-  expect(unit(thug).rageTurns).toBeUndefined()
+  expect(unit(thug).hp).toBe(hp)
+  expect(unit(thug).rageTurns).toBe(rage)
   game.push(false)
   game.attack(thug)
   game.damage()
+  expect(unit(thug).hp).toBe(hp - 4)
   expect(unit(thug).rageTurns).toBe(2)
   game.push(false)
   for (const bonus of [true, true, false]) {

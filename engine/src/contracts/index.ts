@@ -20,6 +20,7 @@ export interface BlastAction {
 export interface Weapon {
   rangeFt: number
   toHit: number
+  toHitAbility?: string
   damage: string
   requiresItem?: string
 }
@@ -40,6 +41,7 @@ export interface Profile {
   proficientSaves?: string[]
   actions?: Record<string, { name: string }> & {
     eldritch_blast?: BlastAction
+    misty_step?: { name: string; rangeFt: number; usesPerEncounter: number; requiresItem?: string }
     bite?: Weapon & { name: string; pushChance: number; pushHexes: number }
     distract?: { name: string; rangeFt: number; requiresItem?: string }
   }
@@ -48,10 +50,22 @@ export interface Profile {
   features?: {
     dash?: { movementMultiplier: number; useOnOpening: boolean }
     sneak_attack?: { sector: string; attackCount: number }
-    retreat?: { mode: string }
+    retreat?: { mode: string; successMin?: number }
+    overwatch?: { trigger: string; cancelOn: string[] }
+    close_range_penalty?: boolean
     flee?: { hpBelow: number }
   }
-  rage?: { threshold: number; enemyPhases: number; modifiers: { attackDamage: number } } | null
+  rage?: {
+    trigger: string
+    comparison: string
+    threshold: number
+    enemyPhases: number
+    modifiers: {
+      attackDamage: number
+      abilities: Record<string, number>
+      rangedDisadvantageBeyondHexes: number
+    }
+  } | null
   passives?: Record<string, { name: string; targetId?: string }> & {
     rescue?: { name: string; targetId: string; restoreHp: number; usesPerEncounter: number }
   }
@@ -95,12 +109,16 @@ export interface Unit extends Spawn {
   hp: number
   movementFt: number
   actionAvailable: boolean
+  bonusActionAvailable: boolean
+  mistyStepsUsed?: number
   reactionAvailable: boolean
   disengaged?: boolean
   provokedBy?: string
   rescuesUsed?: number
   rageTurns?: number
   escaped?: boolean
+  watch?: { targetId: string; hex: Hex }
+  retreatRolled?: boolean
   lastSeen?: Record<string, Hex>
 }
 
@@ -164,6 +182,7 @@ export interface Attack {
 export interface Strike extends Attack {
   name: string
   reaction: boolean
+  ranged?: boolean
   sneak?: 1 | 2
   direction: number
   attack: RollSpec
@@ -178,16 +197,20 @@ export interface Melee {
 }
 export type CombatEvent =
   | (Attack & { kind: 'blast'; damage: number })
+  | { kind: 'mistyStep'; actorId: string; from: Hex; to: Hex }
   | { kind: 'move'; actorId: string; from: Hex; path: Hex[]; dash?: boolean }
   | { kind: 'strike'; melee: Melee; roll: Roll & { hit?: Hit }; hp: number; pushedTo?: Hex }
   | { kind: 'rescue'; actorId: string; targetId: string; hex: Hex }
   | { kind: 'skip' | 'wait' | 'rage'; actorId: string; round: number }
+  | { kind: 'watch'; actorId: string; targetId: string; from: Hex; hex: Hex; active: boolean }
+  | { kind: 'retreat'; actorId: string; roll: Roll; success: boolean }
   | { kind: 'escape'; actorId: string; hex: Hex }
 export interface Battle extends Stamp {
   events: CombatEvent[]
   melee?: Melee
   travel?: Hex[]
   enemyTarget?: string
+  retreatCheck?: { actorId: string; successMin: number }
   defeat?: boolean
   cast?: Cast
   lastRoll?: Roll & { hit?: Hit; save?: { dc: number; passed: boolean; targetId: string } }
@@ -204,8 +227,10 @@ export type Command = Stamp &
     | { type: 'bite'; actorId: string; targetId: string; faces: number[] }
     | { type: 'distract'; actorId: string; targetId: string }
     | { type: 'disengage'; actorId: string }
+    | { type: 'retreatRoll'; actorId: string; face: number }
     | { type: 'meleeRoll'; actorId: string; faces: number[] }
     | { type: 'blast'; actorId: string; choice: BlastChoice }
+    | { type: 'mistyStep'; actorId: string; target: Hex }
     | { type: 'face'; actorId: string; target: Hex }
     | { type: 'endTurn'; actorId: string }
     | { type: 'move'; actorId: string; path: Hex[] }

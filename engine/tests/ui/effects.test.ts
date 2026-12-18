@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import type { GameObjects, Scene } from 'phaser'
-import { session } from '../../src/app'
+import { session, view } from '../../src/app'
+import { apply, createBattle } from '../../src/core'
 import { loadContent } from '../../src/content'
 import { BoardEvents, CombatEffects, healthBar } from '../../src/ui/effects'
 
@@ -136,5 +137,141 @@ test.each([false, true])('удар після Ривка, зміна HP й зн�
   expect(label.destroy).not.toHaveBeenCalled()
   fx.update(350)
   expect(label.destroy).toHaveBeenCalledOnce()
+  expect(finish).toHaveBeenCalledOnce()
+})
+
+function watchArena() {
+  const data = loadContent()
+  data.spawns[4].hex = 'H5'
+  return data
+}
+
+test('приціл лишається на гексі до контакту стріли з ціллю під час транзиту', () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  const faces = [20, 1, 1, 1, 1, 1]
+  const game = session(watchArena(), () => faces.shift()!)
+  game.plan('B4')
+  game.confirm()
+  game.plan('A6')
+  game.confirm()
+  const plan = new BoardEvents().take(game.view, false)!
+  const label = {
+    setOrigin: vi.fn().mockReturnThis(),
+    setScale: vi.fn().mockReturnThis(),
+    setDepth: vi.fn().mockReturnThis(),
+  }
+  const scene = { add: { graphics: brush, text: () => label } } as unknown as Scene
+  const points = new Map(
+    game.view.cells.map((c) => [c.hex, { x: c.q * 70 + c.r * 35 + 65, y: c.r * 60 + 70 }]),
+  )
+  const fx = new CombatEffects(scene, points, new Map(), 2, vi.fn())
+  fx.play(plan, true, vi.fn())
+  const shot = plan.steps.find((step) => step.kind === 'attack')!
+  expect(fx.pendingWatch).toBe('B5')
+  fx.update(shot.start + 50)
+  expect(fx.pendingWatch).toBe('B5')
+  fx.update(140)
+  expect(fx.pendingWatch).toBeUndefined()
+})
+
+test.each([false, true])(
+  'приціл летить зі Стрільця на B5 і розкривається з центру, зменшений рух %s',
+  (reduced) => {
+    vi.stubGlobal('matchMedia', () => ({ matches: reduced }))
+    const faces = [20, 1, 1, 1, 1]
+    const game = session(watchArena(), () => faces.shift()!)
+    game.plan('B4')
+    game.confirm()
+    const queue = new BoardEvents()
+    const plan = queue.take(game.view, false)!
+    expect(plan.steps).toMatchObject([
+      { kind: 'step', from: 'B5', to: 'B4' },
+      { kind: 'watch', actorId: 'archer_1', from: 'H5', to: 'B5' },
+    ])
+    const [, cue] = plan.steps
+    expect(cue.start).toBe(plan.steps[0].duration)
+    expect(queue.take(game.view, false)?.steps).toEqual([])
+
+    const layer = brush()
+    const scene = { add: { graphics: () => layer } } as unknown as Scene
+    const points = new Map(
+      game.view.cells.map((c) => [c.hex, { x: c.q * 70 + c.r * 35 + 65, y: c.r * 60 + 70 }]),
+    )
+    const fx = new CombatEffects(scene, points, new Map(), 2, vi.fn())
+    const finish = vi.fn()
+    fx.play(plan, false, finish)
+    if (reduced) {
+      expect(layer.strokeCircle).not.toHaveBeenCalled()
+      expect(fx.watchScale('B5')).toBe(1)
+      expect(finish).toHaveBeenCalledOnce()
+      return
+    }
+    const start = points.get('H5')!,
+      end = points.get('B5')!
+    expect(fx.watchScale('B5')).toBe(0)
+    fx.update(cue.start + 25)
+    expect(layer.strokeCircle).toHaveBeenCalledWith(start.x, start.y, 15)
+    fx.update(200)
+    const x = layer.strokeCircle.mock.calls.at(-1)![0]
+    expect(x).toBeGreaterThan(end.x)
+    expect(x).toBeLessThan(start.x)
+    expect(fx.watchScale('B5')).toBe(0)
+    fx.update(210)
+    expect(layer.strokeCircle).toHaveBeenCalledWith(end.x, end.y, 15)
+    expect(fx.watchScale('B5')).toBeGreaterThan(0)
+    expect(fx.watchScale('B5')).toBeLessThan(1)
+    fx.update(cue.duration - 435)
+    expect(fx.watchScale('B5')).toBe(1)
+    expect(finish).toHaveBeenCalledOnce()
+  },
+)
+
+test('прицілювання починається відразу після втрати видимості, навіть у середині маршруту', () => {
+  const battle = createBattle(watchArena(), [20, 1, 1, 1, 1])
+  const result = apply(battle, {
+    type: 'move',
+    actorId: 'dionys_1',
+    path: ['B4', 'B3', 'B2'],
+    attemptId: 1,
+    revision: 0,
+  })
+  expect(result.ok).toBe(true)
+  const plan = new BoardEvents().take(view(result.state), false)!
+  const watch = plan.steps.find((s) => s.kind === 'watch')!
+  const next = plan.steps.find((s) => s.kind === 'step' && s.from === 'B4')!
+  expect(watch.start).toBe(next.start)
+  expect(plan.duration).toBe(watch.start + watch.duration)
+})
+
+test('Туманний Крок зникає на старті й з’являється в цілі без проміжних гексів', () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  const game = gameWith(20, 1, 1, 1, 1)
+  game.planMistyStep('D5')
+  game.confirm()
+  const plan = new BoardEvents().take(game.view, false)!
+  expect(plan.steps).toMatchObject([{ kind: 'mistyStep', from: 'B5', to: 'D5' }])
+  const layer = brush()
+  const scene = { add: { graphics: () => layer } } as unknown as Scene
+  const points = new Map([
+    ['B5', { x: 100, y: 10 }],
+    ['D5', { x: 250, y: 10 }],
+  ])
+  const token = { setPosition: vi.fn(), setAlpha: vi.fn() }
+  const fx = new CombatEffects(
+    scene,
+    points,
+    new Map([['dionys_1', token as unknown as GameObjects.Container]]),
+    1,
+    vi.fn(),
+  )
+  const finish = vi.fn()
+  fx.play(plan, true, finish)
+  fx.update(plan.duration / 4)
+  expect(token.setPosition).toHaveBeenLastCalledWith(100, 10)
+  expect(token.setAlpha).toHaveBeenLastCalledWith(0.5)
+  fx.update(plan.duration / 2)
+  expect(token.setPosition).toHaveBeenLastCalledWith(250, 10)
+  fx.update(plan.duration / 4)
+  expect(token.setAlpha).toHaveBeenLastCalledWith(1)
   expect(finish).toHaveBeenCalledOnce()
 })

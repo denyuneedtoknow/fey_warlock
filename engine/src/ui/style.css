@@ -1073,6 +1073,14 @@ p + p,
   gap: 6px;
   flex-wrap: wrap;
 }
+#abilities #mistyStep {
+  color: #e1dbff;
+  background: #302c54;
+  border-color: #8279c1;
+}
+#abilities #mistyStep:not(:disabled):hover {
+  background: #443c72;
+}
 #abilities #disengage {
   color: #ccdcd4;
   background: #203535;
@@ -1090,4 +1098,62 @@ p + p,
   padding-left: 0;
   border-left: none;
   color: #ffb294;
+}
+
+dialog:has(.journal) {
+  width: min(94vw, 700px);
+}
+.journal .actions {
+  flex-wrap: wrap;
+  margin-top: 0;
+}
+.journal-tools {
+  color: var(--soft);
+  padding-bottom: 14px;
+}
+.journal-tools > span,
+.journal-replay strong {
+  margin-right: auto;
+}
+.journal-entries {
+  max-height: min(52dvh, 510px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-block: 1px solid var(--line);
+  font-size: 15px;
+  user-select: text;
+}
+.journal-entries p {
+  padding: 10px 12px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.journal-entries p:nth-child(odd) {
+  background: #1c292f;
+}
+.journal-entries p:first-child {
+  color: var(--gold);
+  font-weight: 600;
+}
+.journal-replay {
+  padding-top: 16px;
+}
+.journal-replay strong {
+  color: var(--ink);
+}
+.journal-fallback textarea {
+  width: 100%;
+  min-height: 80px;
+  margin: 8px 0;
+  background: #10171b;
+  color: var(--ink);
+  font: 13px var(--mono);
+}
+@media (max-width: 520px) {
+  dialog:has(.journal) .body {
+    padding: 14px;
+  }
+  .journal .actions > :first-child {
+    flex-basis: 100%;
+  }
 }

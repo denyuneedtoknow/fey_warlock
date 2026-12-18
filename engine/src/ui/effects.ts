@@ -5,17 +5,26 @@ import type { View } from '../app'
 type AttackCue = Attack & {
   kind: 'attack'
   spell: boolean
+  ranged?: boolean
   reaction: boolean
   damage: number
   hp?: number
 }
-type Action = AttackCue | { kind: 'step'; actorId: string; from: Hex; to: Hex }
+type Action =
+  | AttackCue
+  | Extract<CombatEvent, { kind: 'mistyStep' }>
+  | { kind: 'step'; actorId: string; from: Hex; to: Hex }
+  | { kind: 'watch'; actorId: string; from: Hex; to: Hex }
 type Point = { x: number; y: number }
 type Step = Action & { start: number; duration: number }
 
 const contact = 150
 const strikeTime = 430
 const labelTime = 960
+const watchLaunch = 55
+const watchFlight = 345
+const watchArrival = watchLaunch + watchFlight
+const watchBloom = 210
 
 // Влучання і шкода можуть надійти в різних командах. Один ефект на
 // завершену атаку, включно з промахом, незалежно від числа кидків.
@@ -28,11 +37,17 @@ function planEffects(events: CombatEvent[], view: View) {
     if (!startHexes.has(id)) startHexes.set(id, hex)
     lastHexes.set(id, hex)
   }
-  function add(action: Action, duration: number) {
-    steps.push({ ...action, start: time, duration })
-    time += duration
+  function add(action: Action, duration: number, start = time) {
+    steps.push({ ...action, start, duration })
+    time = Math.max(time, start + duration)
   }
   for (const event of events) {
+    if (event.kind === 'mistyStep') {
+      place(event.actorId, event.from)
+      add(event, 360)
+      place(event.actorId, event.to)
+      continue
+    }
     if (event.kind === 'move') {
       let from = event.from
       place(event.actorId, from)
@@ -41,6 +56,20 @@ function planEffects(events: CombatEvent[], view: View) {
         from = to
       }
       place(event.actorId, from)
+      continue
+    }
+    if (event.kind === 'watch') {
+      if (!event.active) continue
+      // Один запис руху може охоплювати кілька кроків за укриттям.
+      // Мітка вилітає після втрати видимості й не зупиняє решту маршруту.
+      const exit = steps.findLast(
+        (s) => s.kind === 'step' && s.actorId === event.targetId && s.from === event.hex,
+      )
+      add(
+        { kind: 'watch', actorId: event.actorId, from: event.from, to: event.hex },
+        watchArrival + watchBloom,
+        exit ? exit.start + exit.duration : time,
+      )
       continue
     }
     let hit: AttackCue
@@ -56,6 +85,7 @@ function planEffects(events: CombatEvent[], view: View) {
         to,
         reaction,
         spell: false,
+        ranged: event.melee.strike.ranged,
         damage: event.melee.step === 'damage' ? event.roll.total : 0,
         hp: event.hp,
       }
@@ -71,6 +101,7 @@ function planEffects(events: CombatEvent[], view: View) {
     if (unit.hp && from && from !== unit.hex)
       add({ kind: 'step', actorId: unit.instanceId, from, to: unit.hex }, 165)
   }
+  steps.sort((a, b) => a.start - b.start)
   return { startHexes, steps, duration: time }
 }
 
@@ -101,6 +132,41 @@ export function healthBar(g: GameObjects.Graphics, hp: number, max: number) {
   if (width) g.fillStyle(color).fillRect(-20, 31, width, 5)
 }
 
+function drawFlyingSight(g: GameObjects.Graphics, from: Point, to: Point, elapsed: number) {
+  const opacity = 1 - Math.max(0, elapsed - watchArrival) / 80
+  if (opacity <= 0) return
+  const t = Math.max(0, Math.min(1, (elapsed - watchLaunch) / watchFlight))
+  const travel = t * t * (3 - 2 * t)
+  const dx = to.x - from.x,
+    dy = to.y - from.y
+  const x = from.x + dx * travel,
+    y = from.y + dy * travel
+  const orange = 0xffaa59
+  // Короткий спалах на Стрільці й слід за малою мішенню.
+  if (elapsed < 175) {
+    const pulse = elapsed / 175
+    g.lineStyle(3, orange, 1 - pulse).strokeCircle(from.x, from.y, 24 + pulse * 11)
+  }
+  const trail = Math.min(travel, 1 - travel, 62 / Math.max(1, Math.hypot(dx, dy)))
+  for (let i = 1; i <= 5; i++) {
+    const f = (trail * i) / 5
+    g.fillStyle(orange, (6 - i) * 0.1).fillCircle(x - dx * f, y - dy * f, 5 - i * 0.7)
+  }
+  g.fillStyle(0x311913, 0.42 * opacity).fillCircle(x, y, 15)
+  g.lineStyle(8, orange, 0.19 * opacity).strokeCircle(x, y, 15)
+  for (const [width, color] of [
+    [5, 0x391908],
+    [2.5, orange],
+  ]) {
+    g.lineStyle(width, color, opacity).strokeCircle(x, y, 15)
+    for (const sign of [-1, 1]) {
+      g.lineBetween(x + sign * 9, y, x + sign * 21, y)
+      g.lineBetween(x, y + sign * 9, x, y + sign * 21)
+    }
+  }
+  g.fillStyle(0xffefd0, opacity).fillCircle(x, y, 2.5)
+}
+
 function drawStrike(g: GameObjects.Graphics, hit: AttackCue, from: Point, to: Point, elapsed: number) {
   const dx = to.x - from.x,
     dy = to.y - from.y
@@ -115,7 +181,18 @@ function drawStrike(g: GameObjects.Graphics, hit: AttackCue, from: Point, to: Po
     y = from.y + uy * 24
   const ex = x + ux * (length - 43) * reach - uy * offset * reach
   const ey = y + uy * (length - 43) * reach + ux * offset * reach
-  if (hit.spell) {
+  if (hit.ranged) {
+    const tail = Math.min(37, reach * (length - 43))
+    g.lineStyle(2.5, color, intensity).lineBetween(ex - ux * tail, ey - uy * tail, ex, ey)
+    g.fillStyle(color, intensity).fillTriangle(
+      ex + ux * 5,
+      ey + uy * 5,
+      ex - ux * 7 - uy * 5,
+      ey - uy * 7 + ux * 5,
+      ex - ux * 7 + uy * 5,
+      ey - uy * 7 - ux * 5,
+    )
+  } else if (hit.spell) {
     g.lineStyle(13, 0x9f53ff, 0.26 * intensity).lineBetween(x, y, ex, ey)
     g.lineStyle(6, color, intensity).lineBetween(x, y, ex, ey)
     g.lineStyle(2, 0xfffaff, intensity).lineBetween(x, y, ex, ey)
@@ -190,6 +267,27 @@ export class CombatEffects {
     this.labels.push({ text, y: top, age: 0, reduced })
   }
 
+  // Ядро вже витратило реакцію, але на полі герой іще йде до місця пострілу.
+  get pendingWatch() {
+    const run = this.playing
+    return run?.steps.find(
+      (step) =>
+        step.kind === 'attack' && step.ranged && step.reaction && run.elapsed < step.start + contact,
+    )?.to
+  }
+
+  watchScale(hex: Hex) {
+    const run = this.playing
+    const cue = run?.steps.find((s) => s.kind === 'watch' && s.to === hex)
+    if (!run || !cue) return 1
+    const elapsed = run.elapsed - cue.start - watchArrival
+    if (elapsed <= 0) return 0
+    if (elapsed >= watchBloom) return 1
+    // М’яке розкриття від центру з коротким виходом за кінцевий радіус.
+    const t = elapsed / watchBloom - 1
+    return 1 + t * t * (2 * t + 1)
+  }
+
   get busy() {
     return !!this.playing
   }
@@ -248,7 +346,21 @@ export class CombatEffects {
       const from = this.positions.get(step.from)!,
         to = this.positions.get(step.to)!
       const elapsed = Math.min(step.duration, run.elapsed - step.start)
-      if (step.kind === 'step') {
+      if (step.kind === 'watch') {
+        drawFlyingSight(this.layer, from, to, elapsed)
+      } else if (step.kind === 'mistyStep') {
+        const t = elapsed / step.duration
+        const alpha = Math.abs(2 * t - 1)
+        this.position(step.actorId, t < 0.5 ? from : to)
+        this.tokens.get(step.actorId)?.setAlpha(alpha)
+        for (const [p, radius] of [
+          [from, 34 - 26 * t],
+          [to, 8 + 26 * t],
+        ] as const) {
+          this.layer.fillStyle(0xaca0ff, (1 - alpha) * 0.4).fillCircle(p.x, p.y, radius)
+          this.layer.lineStyle(3, 0xe1dbff, 1 - alpha).strokeCircle(p.x, p.y, radius)
+        }
+      } else if (step.kind === 'step') {
         const t = elapsed / step.duration
         this.position(step.actorId, { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t })
       } else {

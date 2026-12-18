@@ -6,7 +6,7 @@
   "status": "draft",
   "type": "humanoid",
   "size": "medium",
-  "maxHp": 16,
+  "maxHp": 18,
   "ac": 12,
   "speedFt": 30,
   "abilities": {

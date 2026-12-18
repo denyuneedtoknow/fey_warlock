@@ -1,13 +1,24 @@
 import { onField } from '../contracts'
 import { beginStrike, biteTargets, resolveStrike, triggerRage } from './melee'
-import { settle } from './turns'
-import { validFaces } from './dice'
+import { mistyStepInfo } from './mistyStep'
+import { afterHeroMove, settle } from './turns'
+import { cancelWatch } from './archer'
+import { resolveRoll, validFaces } from './dice'
 import { applyBlast, blastError } from './blast'
 import type { Battle, Cell, Command, Content, Hex, Preview, Result, Unit } from '../contracts'
 import { direction, neighbors, facingToward } from './hex'
 import { advance, initiative } from './initiative'
 
 export function createBattle(content: Content, rolls: readonly number[], attemptId = 1): Battle {
+  return startBattle(prepareBattle(content, rolls, attemptId))
+}
+
+export function startBattle(prepared: Battle): Battle {
+  return settle(advance(prepared))
+}
+
+// Чергу вже визначено, проте всі учасники ще на стартових позиціях.
+export function prepareBattle(content: Content, rolls: readonly number[], attemptId = 1): Battle {
   const units: Record<string, Unit> = {}
   for (const spawn of content.spawns) {
     const profile = content.profiles[spawn.profileId]
@@ -16,22 +27,21 @@ export function createBattle(content: Content, rolls: readonly number[], attempt
       hp: profile.maxHp,
       movementFt: profile.speedFt,
       actionAvailable: true,
+      bonusActionAvailable: true,
       reactionAvailable: true,
     }
   }
-  return settle(
-    advance({
-      events: [],
-      content,
-      units,
-      attemptId,
-      revision: 0,
-      activeId: null,
-      round: 1,
-      order: initiative(content, rolls),
-      skipped: [],
-    }),
-  )
+  return {
+    events: [],
+    content,
+    units,
+    attemptId,
+    revision: 0,
+    activeId: null,
+    round: 1,
+    order: initiative(content, rolls),
+    skipped: [],
+  }
 }
 
 function occupancy(state: Battle) {
@@ -77,13 +87,24 @@ export function preview(state: Battle, command: Command): Preview {
   if (command.attemptId !== state.attemptId || command.revision !== state.revision) {
     return { ok: false, reason: 'Стан поля змінився. Повтори вибір.' }
   }
+  if (state.retreatCheck || command.type === 'retreatRoll') {
+    if (
+      command.type === 'retreatRoll' &&
+      state.retreatCheck?.actorId === command.actorId &&
+      Number.isInteger(command.face) &&
+      command.face >= 1 &&
+      command.face <= 20
+    )
+      return { ok: true, path: [], costFt: 0 }
+    return { ok: false, reason: 'Недопустима перевірка Відступу.' }
+  }
   if (command.type === 'meleeRoll') {
     const melee = state.melee
     if (melee && command.actorId === melee.strike.attackerId && validFaces(melee.spec, command.faces))
       return { ok: true, path: [], costFt: 0 }
-    return { ok: false, reason: 'Немає такого кидка ближньої атаки.' }
+    return { ok: false, reason: 'Немає такого кидка атаки.' }
   }
-  if (state.melee) return { ok: false, reason: 'Завершіть ближню атаку.' }
+  if (state.melee) return { ok: false, reason: 'Завершіть атаку.' }
   const actor = state.units[command.actorId]
   if (!actor || actor.side !== 'heroes' || actor.hp <= 0) {
     return { ok: false, reason: 'Вибери активного героя.' }
@@ -96,6 +117,14 @@ export function preview(state: Battle, command: Command): Preview {
     return reason ? { ok: false, reason } : { ok: true, path: [], costFt: 0 }
   }
   if (state.cast) return { ok: false, reason: 'Завершіть Потойбічний Постріл.' }
+  if (command.type === 'mistyStep') {
+    const step = mistyStepInfo(state)
+    if (!step || step.blocked)
+      return { ok: false, reason: step?.blocked ?? 'Туманний Крок недоступний.' }
+    if (!step.targets.has(command.target))
+      return { ok: false, reason: 'Оберіть видимий вільний гекс у межах дальності.' }
+    return { ok: true, path: [], costFt: 0 }
+  }
   if (command.type === 'bite' || command.type === 'distract') {
     const strike = biteTargets(state).get(command.targetId)
     const profile = state.content.profiles[actor.profileId]
@@ -166,6 +195,7 @@ export function apply(state: Battle, command: Command): Result {
   const { cells } = next.content
   switch (command.type) {
     case 'blast': {
+      if (command.choice.step === 'attack') cancelWatch(next, next.units[command.choice.targetId])
       const result = applyBlast(next, command.choice)
       if (command.choice.step === 'damage')
         triggerRage(result, result.units[state.cast!.pending!.shot.targetId])
@@ -177,6 +207,15 @@ export function apply(state: Battle, command: Command): Result {
     case 'face':
       actor.facing = facingToward(cells[actor.hex], cells[command.target])
       break
+    case 'mistyStep': {
+      const from = actor.hex
+      actor.bonusActionAvailable = false
+      actor.mistyStepsUsed = (actor.mistyStepsUsed ?? 0) + 1
+      actor.hex = command.target
+      next.events.push({ kind: 'mistyStep', actorId, from, to: actor.hex })
+      afterHeroMove(next, actor, from)
+      break
+    }
     case 'move':
       next.travel = plan.path
       break
@@ -190,12 +229,21 @@ export function apply(state: Battle, command: Command): Result {
       actor.facing = direction(cells[actor.hex], cells[target.hex])
       target.facing = direction(cells[target.hex], cells[actor.hex])
       target.provokedBy = actorId
+      if (target.watch && target.watch.targetId !== actorId) cancelWatch(next, target)
       break
     }
     case 'bite':
       beginStrike(next, biteTargets(next).get(command.targetId)!)
       resolveStrike(next, command.faces)
       break
+    case 'retreatRoll': {
+      const roll = resolveRoll({ die: 20, count: 1, mode: 'normal', bonuses: [] }, [command.face])
+      actor.retreatRolled = true
+      actor.disengaged = roll.total >= next.retreatCheck!.successMin
+      next.events.push({ kind: 'retreat', actorId, roll, success: actor.disengaged })
+      next.retreatCheck = undefined
+      break
+    }
     case 'meleeRoll':
       resolveStrike(next, command.faces)
       break

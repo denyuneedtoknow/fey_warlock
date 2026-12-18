@@ -36,10 +36,12 @@ export function advance(state: Battle): Battle {
       ...unit,
       movementFt: content.profiles[unit.profileId].speedFt,
       actionAvailable: true,
+      bonusActionAvailable: true,
       reactionAvailable: true,
       disengaged: false,
+      retreatRolled: false,
     }
-    if (unit.side === 'enemies' && !['thug','cautious_fighter'].includes(unit.profileId)) {
+    if (unit.side === 'enemies' && !['thug', 'cautious_fighter', 'archer'].includes(unit.profileId)) {
       skipped.push({ actorId, round })
       events.push({ kind: 'skip', actorId, round })
       units[actorId].provokedBy = undefined

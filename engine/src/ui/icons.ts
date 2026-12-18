@@ -15,6 +15,7 @@ const paths = {
   move: '<path d="M4 14Q2 9 3 6t4-3q4 0 3 6l-1 4-5 1ZM5 17l4-1v2q-2 3-4-1ZM15 16l-1-4q-1-6 3-6t4 6l-1 5-5-1ZM15 19l4 1q-3 4-4-1Z"/>',
   heart: '<path fill="currentColor" d="M12 21 3 12C-3 4 7 0 12 7 17 0 27 4 21 12Z"/>',
   sun: '<circle cx="12" cy="12" r="5"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/>',
+  copy: '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h1"/>',
   log: '<path d="M6 17V6a3 3 0 1 1 6 0h9a3 3 0 0 0-3-3H9m9 3v12a3 3 0 0 1-3 3H5a3 3 0 0 1-3-4h10a3 3 0 0 0 3 4M9 10h6m-6 3h4"/>',
 }
 export const icon = (name: keyof typeof paths) =>

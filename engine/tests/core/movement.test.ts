@@ -33,7 +33,7 @@ function finishWithMisses(state: Battle) {
     state = commit(state, {
       type: 'meleeRoll',
       actorId: state.melee.strike.attackerId,
-      faces: [1],
+      faces: Array(state.melee.spec.count).fill(1),
       attemptId: state.attemptId,
       revision: state.revision,
     })
@@ -57,6 +57,11 @@ describe('Солоний провулок', () => {
     expect(state).toMatchObject({ attemptId: 1, revision: 0, activeId: shyp })
     expect(reachable(state).size).toBeGreaterThan(0)
     expect(Object.keys(state.units)).toHaveLength(5)
+    expect(state.units).toMatchObject({
+      thug_1: { hp: 18 },
+      fighter_1: { hp: 15 },
+      archer_1: { hp: 13 },
+    })
     for (const spawn of content.spawns) {
       const profile = content.profiles[spawn.profileId]
       expect(state.units[spawn.instanceId]).toMatchObject({

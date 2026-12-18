@@ -17,6 +17,7 @@ type InputHandlers = {
 
 export class Alley extends Scene {
   private overlay?: GameObjects.Graphics
+  private sights?: GameObjects.Graphics
   private track?: GameObjects.Graphics
   private steps?: GameObjects.Text
   private tokens = new Map<string, GameObjects.Container>()
@@ -27,6 +28,7 @@ export class Alley extends Scene {
   private eventsToShow = new BoardEvents()
   private effects?: CombatEffects
   private aiming = false
+  private stepping = false
   private distracting = false
   private target?: Hex
   private positions: Map<Hex, ReturnType<typeof center>>
@@ -47,6 +49,7 @@ export class Alley extends Scene {
     terrain.refresh()
     this.add.image(0, 0, 'street').setOrigin(0)
     this.overlay = this.add.graphics().setScale(resolution)
+    this.sights = this.add.graphics().setScale(resolution)
     this.track = this.add.graphics().setScale(resolution)
     this.steps = this.add
       .text(0, 0, '', { fontFamily: 'IBM Plex Mono, monospace', fontSize: '32px', color: '#15171b' })
@@ -72,7 +75,7 @@ export class Alley extends Scene {
       const unit = this.displayed?.participants.find((p) => p.instanceId === id)
       if (bar && unit) healthBar(bar, hp, unit.profile.maxHp)
     })
-    this.draw(this.view, this.deferred, this.aiming, this.distracting)
+    this.draw(this.view, this.deferred, this.aiming, this.distracting, this.stepping)
     this.trace(this.target)
   }
 
@@ -114,14 +117,22 @@ export class Alley extends Scene {
     return token.setScale(resolution)
   }
 
-  draw(view: View, deferred = false, aiming = false, distracting = false) {
+  draw(view: View, deferred = false, aiming = false, distracting = false, stepping = false) {
+    this.stepping = stepping
     this.deferred = deferred
     this.distracting = distracting
     this.aiming = aiming
     this.view = view
     if (!this.overlay) return
     const bg = this.overlay.clear()
-    if (aiming) {
+    if (stepping && view.mistyStep) {
+      for (const hex of view.mistyStep.targets) {
+        const { x, y } = this.positions.get(hex)!
+        bg.fillStyle(0x7067e3, 0.32).fillPoints(vertices(x, y, 39), true)
+        bg.lineStyle(1.4, 0xb8adff, 0.75).strokePoints(vertices(x, y, 38), true)
+        bg.lineStyle(1.6, 0xe1dbff, 0.85).strokeCircle(x, y, 4)
+      }
+    } else if (aiming) {
       for (const shot of (view.blast?.shots ?? view.bites).values()) {
         const enemy = view.participants.find((u) => u.instanceId === shot.targetId)!
         const { x, y } = this.positions.get(enemy.hex)!
@@ -136,7 +147,7 @@ export class Alley extends Scene {
         bg.fillStyle(0x86c6ad, 0.8).fillCircle(x, y, 2)
       }
     }
-    if (this.displayed === view) return
+    if (this.displayed === view) return this.drawSights()
     const reset = this.displayed?.attemptId !== view.attemptId
     const plan = this.eventsToShow.take(view, deferred || (!reset && !!this.effects?.busy))
     if (!plan) return
@@ -168,12 +179,44 @@ export class Alley extends Scene {
           this.bars.delete(unit.instanceId)
         }
       }
-      if (this.view !== view) this.draw(this.view, this.deferred, this.aiming, this.distracting)
+      if (this.view !== view)
+        this.draw(this.view, this.deferred, this.aiming, this.distracting, this.stepping)
     })
+    this.drawSights()
+  }
+
+  private drawSights() {
+    if (!this.sights || !this.displayed) return
+    const g = this.sights.clear()
+    const pending = this.effects?.pendingWatch
+    const hexes = new Set(this.displayed.participants.flatMap((u) => (u.watch ? [u.watch.hex] : [])))
+    if (pending) hexes.add(pending)
+    for (const hex of hexes) {
+      const scale = this.effects?.watchScale(hex) ?? 1
+      if (!scale) continue
+      const { x, y } = this.positions.get(hex)!
+      const outline = vertices(x, y, 38 * scale)
+      g.fillStyle(0xbb162e, 0.78).fillPoints(outline, true)
+      g.lineStyle(2.5 * scale, 0xff504d).strokePoints(outline, true)
+      // Радіус фігурки — 24. Кільце й кінці рисок видно навіть під союзником.
+      for (const [width, color] of [
+        [5, 0x640f1e],
+        [2.5, 0xffe7cf],
+      ]) {
+        g.lineStyle(width * scale, color).strokeCircle(x, y, 28 * scale)
+        for (const sign of [-1, 1]) {
+          g.lineBetween(x + sign * 16 * scale, y, x + sign * 33 * scale, y)
+          g.lineBetween(x, y + sign * 16 * scale, x, y + sign * 35 * scale)
+        }
+      }
+      g.fillStyle(0xffe7cf).fillCircle(x, y, 3 * scale)
+    }
   }
 
   update(_time: number, delta: number) {
+    const animating = this.effects?.busy
     this.effects?.update(delta)
+    if (animating) this.drawSights()
   }
 
   afterEffects(callback: () => void) {
@@ -188,6 +231,12 @@ export class Alley extends Scene {
     this.steps.setVisible(false)
     if (!hex) return
     const end = this.positions.get(hex)!
+    if (this.stepping) {
+      const valid = this.view.mistyStep?.targets.has(hex)
+      g.lineStyle(2.5, valid ? 0xffda84 : 0x94a6a9).strokePoints(vertices(end.x, end.y, 38), true)
+      if (valid) g.lineStyle(2, 0xffda84).strokeCircle(end.x, end.y, 15)
+      return
+    }
     if (this.aiming && this.view.active) {
       const target = this.view.participants.find((u) => onField(u) && u.hex === hex)
       const shot = target && (this.view.blast?.shots ?? this.view.bites).get(target.instanceId)

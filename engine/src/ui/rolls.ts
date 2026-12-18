@@ -83,7 +83,6 @@ export function resultPanel(
   shot: Shot,
   canPush: boolean,
   more: boolean,
-  victory: boolean,
 ) {
   const result = roll.hit ? hitLabels[roll.hit] : `${roll.total} силової шкоди · ${condition(unit)}`
   const detail = roll.hit
@@ -96,7 +95,7 @@ export function resultPanel(
   } else if (canPush) {
     actions = `<button data-click="decline">Без поштовху</button><button class="primary" data-click="push">Спробувати поштовх · ${shot.push.join(' → ')}</button>`
   } else {
-    actions = `<button data-click="close" class="primary">${victory ? 'До поля' : more ? 'Обрати другу ціль' : 'До поля'} ${icon('arrow')}</button>`
+    actions = `<button data-click="close" class="primary">${more ? 'Обрати другу ціль' : 'До поля'} ${icon('arrow')}</button>`
   }
   return `<div class="roll-sub">${detail} · ${formula(roll)}</div>
     ${resultDice(roll)}
@@ -107,7 +106,6 @@ export function resultPanel(
       <p class="event-description">${escape(blastDescription(roll))}</p>
     </div>
     ${canPush ? `<p class="save-note">Ворог кидає ряткидок Сили проти DC ${shot.pushDc}. За успіху залишається на місці. Спроба витрачається в обох випадках.</p>` : ''}
-    ${victory ? '<p class="outcome">Перемога! Провулок вільний.</p>' : ''}
     <div class="actions roll-actions">${actions}</div>`
 }
 

@@ -1,9 +1,10 @@
 import { blastInfo, damageSpec, pushSaveSpec } from '../core/blast'
+import { mistyStepInfo } from '../core/mistyStep'
 import { biteTargets } from '../core/melee'
 import { opportunityAttackers } from '../core/opportunity'
 import { resolveRoll } from '../core/dice'
 import type { Content, Hex, Command, Battle, BlastChoice, Die, RollSpec } from '../contracts'
-import { apply, createBattle, preview, reachable } from '../core'
+import { apply, prepareBattle, startBattle, preview, reachable } from '../core'
 
 function stamp({ attemptId, revision }: Battle) {
   return { attemptId, revision }
@@ -18,6 +19,7 @@ export function view(state: Battle) {
   return {
     attemptId: state.attemptId,
     blast: blastInfo(state),
+    mistyStep: mistyStepInfo(state),
     bites: biteTargets(state),
     melee: state.melee,
     events: state.events,
@@ -44,27 +46,30 @@ export type Participant = View['participants'][number]
 export function session(
   content: Content,
   rollDie: (sides: Die) => number = (sides) => Math.floor(Math.random() * sides) + 1,
+  { waitForStart = false } = {},
 ) {
-  const start = (attemptId: number) =>
-    createBattle(
+  const prepare = (attemptId: number) => {
+    const initial = prepareBattle(
       content,
       content.spawns.map(() => rollDie(20)),
       attemptId,
     )
+    return waitForStart ? initial : autoRoll(startBattle(initial))
+  }
   // Збираємо наслідки команди разом з автоматичними кидками ворогів.
   // Кидок за героя завжди чекає на введення, зокрема під час чужого ходу.
   function autoRoll(state: Battle): Battle {
     const events = [...state.events]
     const skipped = [...state.skipped]
-    while (state.melee) {
-      const actorId = state.melee.strike.attackerId
+    while (state.melee || state.retreatCheck) {
+      const actorId = state.retreatCheck?.actorId ?? state.melee!.strike.attackerId
       if (state.units[actorId].side === 'heroes') break
-      const result = apply(state, {
-        ...stamp(state),
-        type: 'meleeRoll',
-        actorId,
-        faces: draw(state.melee.spec),
-      })
+      const result = apply(
+        state,
+        state.retreatCheck
+          ? { ...stamp(state), type: 'retreatRoll', actorId, face: rollDie(20) }
+          : { ...stamp(state), type: 'meleeRoll', actorId, faces: draw(state.melee!.spec) },
+      )
       if (!result.ok) throw new Error(result.reason)
       state = result.state
       events.push(...state.events)
@@ -72,9 +77,9 @@ export function session(
     }
     return { ...state, events, skipped }
   }
-  let battle = autoRoll(start(1))
+  let battle = prepare(1)
   let current = view(battle)
-  let planned: Extract<Command, { type: 'move' }> | undefined
+  let planned: Extract<Command, { type: 'move' | 'mistyStep' }> | undefined
 
   function dispatch(command: Command) {
     const result = apply(battle, command)
@@ -167,6 +172,15 @@ export function session(
     return dispatch({ ...stamp(battle), type: 'endTurn', actorId: battle.activeId })
   }
 
+  function planMistyStep(target: Hex) {
+    const actorId = battle.activeId
+    if (!actorId || planned?.type === 'move') return 'Туманний Крок недоступний.'
+    const command = { ...stamp(battle), type: 'mistyStep' as const, actorId, target }
+    const result = preview(battle, command)
+    if (!result.ok) return result.reason
+    planned = command
+  }
+
   function plan(hex: Hex) {
     const actorId = battle.activeId
     if (!actorId) return 'Немає активного героя.'
@@ -178,8 +192,14 @@ export function session(
     planned = command
   }
 
+  function begin() {
+    if (battle.activeId || battle.defeat || battle.victory) return
+    battle = autoRoll(startBattle(battle))
+    current = view(battle)
+  }
+
   function reset() {
-    battle = autoRoll(start(battle.attemptId + 1))
+    battle = prepare(battle.attemptId + 1)
     current = view(battle)
     planned = undefined
   }
@@ -188,7 +208,10 @@ export function session(
       return current
     },
     get path() {
-      return planned?.path
+      return planned?.type === 'move' ? planned.path : undefined
+    },
+    get landing() {
+      return planned?.type === 'mistyStep' ? planned.target : undefined
     },
     attack,
     bite,
@@ -203,6 +226,8 @@ export function session(
     face,
     endTurn,
     plan,
+    planMistyStep,
+    begin,
     reset,
     cancel() {
       planned = undefined

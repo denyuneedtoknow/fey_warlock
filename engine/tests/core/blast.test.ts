@@ -57,18 +57,20 @@ test('перегляд, своє поле й перешкода не запус�
     push: ['J5', 'K5'],
     sector: 'front',
   })
-  expect(game.view.blast?.shots.get(archer)?.push).toEqual([])
+  expect(game.view.blast?.shots.has(archer)).toBe(false)
+  expect(game.attack(archer)).toBeTruthy()
   expect(game.attack('shyp_1')).toBeTruthy()
   game.plan('B4')
   expect(game.attack(thug)).toBeTruthy()
   game.confirm()
+  expect(game.attack(thug)).toBeTruthy()
   expect(game.attack(archer)).toBeTruthy()
   expect(game.view.active?.actionAvailable).toBe(true)
   expect(die).toHaveBeenCalledTimes(5)
 })
 
 test('рівність AC влучає, поштовх спільний, друга атака не витрачає слот або рух', () => {
-  const { game, enemy, die } = start([6, 1, 11, 14, 3, 1, 1])
+  const { game, enemy, die } = start([6, 1, 11, 14, 3, 1, 1, 1, 1])
   expect(game.attack(thug)).toBeUndefined()
   expect(game.view.lastRoll).toMatchObject({ hit: 'hit', total: 12 })
   expect(game.view.active?.actionAvailable).toBe(false)
@@ -78,7 +80,7 @@ test('рівність AC влучає, поштовх спільний, дру�
   expect(game.skip()).toBeTruthy()
   expect(game.view.routes.size).toBe(0)
   game.damage()
-  expect(enemy().hp).toBe(12)
+  expect(enemy().hp).toBe(enemy().profile.maxHp - 4)
   expect(game.damage()).toBeTruthy()
   expect(game.endTurn()).toBeTruthy()
   game.push(true)
@@ -88,10 +90,13 @@ test('рівність AC влучає, поштовх спільний, дру�
     save: { dc: 14, passed: false, targetId: thug },
   })
   expect(enemy()).toMatchObject({ hex: 'K5', facing: 3 })
-  expect(game.view.blast?.shots.get(thug)).toMatchObject({ distance: 9, push: [] })
-  game.attack(thug)
+  expect(game.view.blast?.shots.has(thug)).toBe(false)
+  expect(game.attack(thug)).toBeTruthy()
+  expect(game.view.blast?.shots.get(fighter)?.push).toEqual([])
+  game.attack(fighter)
   game.damage()
-  expect(enemy().hp).toBe(6)
+  expect(enemy().hp).toBe(enemy().profile.maxHp - 4)
+  expect(enemy(fighter).hp).toBe(enemy(fighter).profile.maxHp - 6)
   expect(game.view.cast).toBeUndefined()
   expect(game.attack(thug)).toBeTruthy()
   expect(game.view.active).toMatchObject({
@@ -141,22 +146,24 @@ test('критичне влучання подвоює лише кубики, с
 test('тил дає +2 лише на перше влучання по кожній окремій цілі', () => {
   const data = loadContent()
   data.spawns[2].facing = 0
+  data.spawns[4].hex = 'J5'
   data.spawns[4].facing = 0
   const { game, enemy } = start([18, 1, 15, 1], data)
   game.attack(thug)
   game.damage()
   game.push(false)
-  expect(enemy().hp).toBe(10)
+  expect(enemy().hp).toBe(enemy().profile.maxHp - 6)
   expect(game.view.blast?.shots.get(thug)?.damage.bonuses).toHaveLength(1)
   expect(game.view.blast?.shots.get(archer)?.damage.bonuses).toHaveLength(2)
   game.attack(archer)
   game.damage()
-  expect(enemy(archer).hp).toBe(5)
+  expect(enemy(archer).hp).toBe(enemy(archer).profile.maxHp - 6)
 })
 
 test('сусід дає перешкоду навіть проти дальньої цілі, пропуск не повертає дію', () => {
   const data = loadContent()
   data.spawns[2].hex = 'C5'
+  data.spawns[4].hex = 'J5'
   const { game } = start([20, 2], data)
   game.attack(archer)
   expect(game.view.lastRoll).toMatchObject({ mode: 'disadvantage', kept: 2, hit: 'miss' })
@@ -205,7 +212,7 @@ test('ядро відхиляє прострочені команди й під�
 })
 
 test('ціла засідка за два раунди, перемога та нова спроба', () => {
-  const { game, enemy } = start([20, 10, 10, 20, 10, 10, 20, 10, 10, 20, 1, 1, 1, 1])
+  const { game, enemy } = start([20, 10, 10, 20, 10, 10, 1, 1, 20, 10, 10, 20, 1, 1, 1, 1])
   for (const id of [thug, fighter]) {
     expect(game.attack(id)).toBeUndefined()
     expect(game.damage()).toBeUndefined()
@@ -216,8 +223,17 @@ test('ціла засідка за два раунди, перемога та н
   expect(game.view.active?.profileId).toBe('shyp')
   expect(game.view.skipped).toEqual([])
   game.endTurn()
-  expect(game.view.skipped.map((u) => u.actorId)).toEqual([archer])
+  expect(game.view.skipped).toEqual([])
+  expect(game.view.events).toContainEqual(
+    expect.objectContaining({
+      kind: 'strike',
+      roll: expect.objectContaining({ mode: 'disadvantage', hit: 'miss' }),
+    }),
+  )
   expect(game.view.round).toBe(2)
+  expect(game.view.blast?.shots.size).toBe(0)
+  expect(game.plan('D5')).toBeUndefined()
+  game.confirm()
   expect(game.view.blast?.shots.size).toBe(1)
   game.attack(archer)
   game.damage()
@@ -229,7 +245,7 @@ test('ціла засідка за два раунди, перемога та н
   game.reset()
   expect(game.view.victory).toBeFalsy()
   expect(game.view.round).toBe(1)
-  expect(game.view.blast?.shots.size).toBe(3)
+  expect(game.view.blast?.shots.size).toBe(2)
   expect(game.view.participants.every((u) => u.hp === u.profile.maxHp)).toBe(true)
   expect(game.view.active?.actionAvailable).toBe(true)
 })
@@ -239,7 +255,7 @@ test('ряткидок Сили на рівні DC залишає ворога �
   game.attack(thug)
   game.damage()
   expect(game.push(true)).toBeUndefined()
-  expect(enemy()).toMatchObject({ hex: 'I5', hp: 12 })
+  expect(enemy()).toMatchObject({ hex: 'I5', hp: enemy().profile.maxHp - 4 })
   expect(game.view.lastRoll).toMatchObject({ faces: [12], total: 14, save: { dc: 14, passed: true } })
   expect(game.view.cast?.pushesLeft).toBe(0)
   expect(game.view.blast?.shots.get(fighter)?.push).toEqual([])
@@ -282,8 +298,26 @@ test('недопустимий d20 не витрачає поштовх, за з
   expect(game.view.lastRoll?.save?.passed).toBe(true)
   expect(die).toHaveBeenCalledTimes(9)
   const blocked = start([16, 1])
+  blocked.game.plan('D5')
+  blocked.game.confirm()
   blocked.game.attack(archer)
   blocked.game.damage()
   expect(blocked.game.push(true)).toBeTruthy()
   expect(blocked.die).toHaveBeenCalledTimes(7)
+})
+
+test('на восьмому гексі промінь доступний, поштовх за межу завершує закляття без інших цілей', () => {
+  const data = loadContent()
+  data.spawns = data.spawns.filter((u) => ['dionys_1', thug].includes(u.instanceId))
+  data.spawns[1].hex = 'J5'
+  const rolls = [20, 1, 15, 1, 1]
+  const game = session(data, () => rolls.shift()!)
+  expect(game.view.blast?.shots.get(thug)).toMatchObject({ distance: 8, attack: { mode: 'normal' } })
+  game.attack(thug)
+  game.damage()
+  game.push(true)
+  expect(game.view.participants[1].hex).toBe('L5')
+  expect(game.view.cast).toBeUndefined()
+  expect(game.view.active?.actionAvailable).toBe(false)
+  expect(game.planMistyStep('F5')).toBeUndefined()
 })

@@ -24,7 +24,7 @@ export function escape(value: string) {
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
 }
-function portrait(unit: Participant) {
+export function portrait(unit: Participant) {
   const src = pictures['../../../assets/runtime/portraits/' + unit.profileId + '.svg']
   return `<span class="portrait"><img src="${src}" alt=""/><b>${escape(unit.profile.symbol)}</b></span>`
 }
@@ -54,6 +54,7 @@ export function layout(name: string) {
               <div id="combat-note" role="status" hidden></div>
               <div id="abilities">
                 <button id="spell" data-click="spell" hidden>${icon('blast')}Потойбічний Постріл</button>
+                <button id="mistyStep" data-click="mistyStep" hidden></button>
                 <button id="bite" data-click="bite" hidden>Укус</button>
                 <button id="distract" data-click="distract" hidden>Відволікти</button>
                 <button id="disengage" data-click="disengage" hidden title="За дію захищає від атак при нагоді до кінця ходу">Відхід</button>
@@ -99,7 +100,7 @@ export function member(unit: Participant, active: boolean) {
     <button data-detail="${id}" aria-current="${active}" aria-label="Оглянути · ${name}">
       ${portrait(unit)}
       <span class="summary"><span class="name">${name} <small>${unit.escaped ? '—' : unit.hex}</small></span>
-        ${hero ? hp : `<span class="role">${unit.hp === p.maxHp && !unit.escaped ? roles[p.id] : condition(unit)}</span>`}
+        ${hero ? hp : `<span class="role">${unit.watch ? 'Насторожі · ' + unit.watch.hex : unit.hp === p.maxHp && !unit.escaped ? roles[p.id] : condition(unit)}</span>`}
       </span>
       ${hero ? '' : icon('arrow')}
     </button>
@@ -129,7 +130,7 @@ export function card(unit: Participant, view: View) {
     values.length ? `<h3>${title}</h3><ul>${values.map((v) => '<li>' + v + '</li>').join('')}</ul>` : ''
   const gear = section('Споряджено', things.length ? things : ['Без спорядження'])
   const status = onField(unit)
-    ? `<p>${unit.reactionAvailable ? 'Реакція доступна' : 'Реакцію витрачено'}${unit.disengaged ? ' · Відхід' : ''}${unit.rageTurns ? ' · Лють' : ''}${unit.provokedBy ? ' · Відволікається на Шипа' : ''}${unit.rescuesUsed ? ' · Порятунок використано' : ''}</p>`
+    ? `<p>${unit.reactionAvailable ? 'Реакція доступна' : 'Реакцію витрачено'}${unit.disengaged ? ' · Відхід' : ''}${unit.rageTurns ? ' · Лють' : ''}${unit.watch ? ' · Насторожі · ' + unit.watch.hex + ' · ' + escape(view.participants.find((u) => u.instanceId === unit.watch!.targetId)!.profile.name) : ''}${unit.provokedBy ? ' · Відволікається на Шипа' : ''}${unit.rescuesUsed ? ' · Порятунок використано' : ''}</p>`
     : ''
   const bio = `<div class="bio ${unit.side === 'enemies' ? 'enemy' : ''}">${portrait(unit)}<div><b>${roles[p.id]}</b><p>${unit.hex} · Погляд ${facing[unit.facing]}</p></div></div>`
   if (unit.side === 'enemies')
@@ -154,6 +155,7 @@ export function card(unit: Participant, view: View) {
     status +
     `<div class="values"><b>${unit.hp} / ${p.maxHp} HP</b><b>AC ${p.ac}</b><b>Рух · ${unit.movementFt} фт</b></div>
     <div class="stats">${stats.map(([title, id]) => `<span>${title}<b>${p.abilities[id]}</b></span>`).join('')}</div>
+    ${p.actions?.misty_step ? `<p>${unit.bonusActionAvailable ? 'Бонусна дія доступна' : 'Бонусну дію витрачено'} · ${escape(p.actions.misty_step.name)} ${p.actions.misty_step.usesPerEncounter - (unit.mistyStepsUsed ?? 0)}/${p.actions.misty_step.usesPerEncounter}</p>` : ''}
     <p>${unit.actionAvailable ? 'Дія доступна' : 'Дію витрачено'}${p.spellcasting ? ' · Слоти Пакту ' + p.spellcasting.pactSlots : ''}</p>` +
     section('Здібності та дії', actions) +
     gear +
@@ -183,11 +185,11 @@ export function turnOrder(view: View) {
     summary: entries.map((e) => e.label).join(', '),
     details: `<p>1d20 + модифікатор Спритності. Черга діє до кінця бою.</p>
       <ol class="rolls">${entries.map((e) => e.row).join('')}</ol>
-      <p>Головоріз і Вбивця ходять автоматично. Стрілець поки пропускає хід, але може атакувати при нагоді.</p>`,
+      <p>За однакової суми першим ходить учасник із вищою Спритністю.</p>`,
   }
 }
 
-export const help = `<p>На початку бою кожен кидає 1d20 і додає модифікатор Спритності. Натисніть «Ініціатива», щоб переглянути кидки. Головоріз зближується та б’є довбнею. Вбивця обходить за спину для двох ударів шаблею, безпечно відступає й тікає за 1 HP. Стрілець поки лише реагує на рух.</p>
+export const help = `<p>На початку бою кожен кидає 1d20 і додає модифікатор Спритності. Натисніть «До бою», щоб побачити поле та чергу ходів. Натисніть «Ініціатива», щоб переглянути кидки. Головоріз зближується та б’є довбнею. Вбивця обходить за спину для двох ударів шаблею, безпечно відступає й тікає за 1 HP. Стрілець б’є з лука і намагається відійти від сусідів. Якщо герой зник за укриттям, мішень на гексі показує приціл «Насторожі». Повернення того ж героя на цей гекс викликає постріл навіть під час Відходу. Атака проти Стрільця або його рух збиває приціл.</p>
   <h3>Хід героя</h3>
   <p>Золотий контур позначає героя, який ходить. Ліва кнопка на підсвіченому гексі показує маршрут. Натисніть той самий гекс ще раз або кнопку «Підтвердити», щоб почати рух. Права кнопка чи Esc скасовують маршрут.</p>
   <p>Права кнопка на іншому гексі повертає героя в його бік без витрати руху й дії. Трикутник показує напрям погляду. Після руху герой дивиться в напрямі останнього кроку.</p>
@@ -196,7 +198,10 @@ export const help = `<p>На початку бою кожен кидає 1d20 і
   <p>Підійдіть на сусідній гекс, виберіть «Укус» або «Відволікти» й натисніть на ворога. Після несмертельного Укусу результат 1–33 на d100 відкидає ціль до двох гексів. Відволікання повертає ворога до Шипа й змушує переслідувати його на наступному ході.</p>
   <h3>Атака при нагоді</h3>
   <p>Вихід із зони сусідніх гексів провокує удар перед кроком. Кожен учасник має одну реакцію до початку власного ходу. «Відхід» витрачає дію й захищає до кінця ходу. Шип реагує Укусом, Діоніс — спорядженим кинджалом. Кидки героїв виконуєте ви.</p>
+  <h3>Туманний Крок</h3>
+  <p>Раз за бій Діоніс може бонусною дією телепортуватися на видимий вільний гекс у межах 6 гексів. Виберіть підсвічений гекс і підтвердьте повторним натисканням. Рух, слот Пакту й основна дія зберігаються. Вихід не провокує удару, але поява на гексі під прицілом може викликати постріл.</p>
   <h3>Потойбічний Постріл</h3>
+  <p>Дальність променя — 8 гексів. Лук Стрільця б’є до 6 гексів, на 7–8 має перешкоду. Сусідній ворог дає перешкоду для обох атак.</p>
   <p>На ході Діоніса натисніть «Потойбічний Постріл» і виберіть підсвіченого ворога. Золоті гекси показують можливий поштовх. Перший кидок витрачає дію. Після влучання киньте шкоду. На два промені є одна спроба поштовху. Ворог автоматично кидає ряткидок Сили проти складності заклять Діоніса. За успіху залишається на місці. Відмова зберігає спробу для другого променя. Упритул до ворога для атаки беремо нижчий із двох d20.</p>
   <p>У меню «Кубики» можна зробити пробний кидок без витрати дії.</p>
   <h3>Клавіатура</h3>

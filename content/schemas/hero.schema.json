@@ -69,6 +69,17 @@
       "minProperties": 1,
       "propertyNames": { "$ref": "#/$defs/id" },
       "properties": {
+        "misty_step": {
+          "type": "object",
+          "$ref": "#/$defs/action",
+          "required": ["targeting", "usesPerEncounter", "slotCost"],
+          "properties": {
+            "kind": { "const": "spell" },
+            "cost": { "const": "bonus_action" },
+            "targeting": { "const": "visible_empty_hex" },
+            "slotCost": { "const": 0 }
+          }
+        },
         "eldritch_blast": {
           "type": "object",
           "$ref": "#/$defs/action",

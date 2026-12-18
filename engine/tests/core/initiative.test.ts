@@ -12,7 +12,7 @@ const d = 'dionys_1',
   archer = 'archer_1'
 
 test('всі учасники кидають один раз, черга зберігається через межу раунду', () => {
-  const rolls = [10, 2, 19, 7, 1, 1, 1, 1, 20, 1, 1, 1, 1]
+  const rolls = [10, 2, 19, 7, 1, 1, 1, 1, 1, 1, 20, 1, 1, 1, 1]
   const die = vi.fn(() => rolls.shift()!)
   const game = session(content, die)
   const order = game.view.order
@@ -38,13 +38,22 @@ test('всі учасники кидають один раз, черга збе�
   game.endTurn()
   expect(game.view.active?.instanceId).toBe(dog)
   expect(game.view.skipped).toEqual([])
-  expect(game.view.participants.find(u=>u.instanceId===fighter)).toMatchObject({hex:'C5',actionAvailable:false})
+  expect(game.view.participants.find((u) => u.instanceId === fighter)).toMatchObject({
+    hex: 'C5',
+    actionAvailable: false,
+  })
   game.endTurn()
-  expect(game.view.skipped).toEqual([{ actorId: archer, round: 1 }])
+  expect(game.view.skipped).toEqual([])
+  expect(game.view.events[0]).toMatchObject({ kind: 'move', actorId: archer, path: ['K6'] })
+  expect(game.view.events[1]).toMatchObject({
+    kind: 'strike',
+    melee: { strike: { attackerId: archer, ranged: true, targetId: dog } },
+    roll: { mode: 'disadvantage' },
+  })
   expect(game.view).toMatchObject({ round: 2, order, active: { instanceId: d } })
-  expect(die).toHaveBeenCalledTimes(8)
+  expect(die).toHaveBeenCalledTimes(10)
   game.reset()
-  expect(die).toHaveBeenCalledTimes(13)
+  expect(die).toHaveBeenCalledTimes(15)
   expect(game.view.round).toBe(1)
   expect(game.view.order[0]).toMatchObject({ actorId: d, roll: 20 })
 })
@@ -87,4 +96,36 @@ test('обирає найближчий з шести напрямів та ро
   expect(face('C6')).toBe(1)
   expect(face('C4')).toBe(0)
   expect(face('D1')).toBe(5)
+})
+
+test('до початку бою кинуто тільки ініціативу, а після повтору бій знову чекає', () => {
+  const faces = [2, 5, 13, 19, 2, 11, 4, 13, 5, 20, 1, 1, 1, 1]
+  const roll = vi.fn(() => faces.shift()!)
+  const game = session(content, roll, { waitForStart: true })
+  const original = game.view
+  expect(roll).toHaveBeenCalledTimes(5)
+  expect(original.active).toBeUndefined()
+  expect(original.events).toEqual([])
+  expect(original.order.map((e) => e.actorId)).toEqual([fighter, thug, dog, archer, d])
+  expect(original.participants.map((u) => u.hex)).toEqual(['B5', 'C6', 'I5', 'H4', 'L5'])
+  expect(game.endTurn()).toBeTruthy()
+  expect(game.plan('B4')).toBeTruthy()
+  game.begin()
+  expect(game.view.order).toBe(original.order)
+  expect(game.view.active?.instanceId).toBe(dog)
+  expect(game.view.participants.slice(0, 2).map((u) => u.hp)).toEqual([32, 15])
+  expect(original.participants.slice(0, 2).map((u) => u.hp)).toEqual([38, 22])
+  const started = game.view
+  game.begin()
+  expect(game.view).toBe(started)
+  expect(roll).toHaveBeenCalledTimes(9)
+  game.reset()
+  expect(game.view.attemptId).toBe(2)
+  expect(game.view.active).toBeUndefined()
+  expect(game.view.participants.map((u) => u.hex)).toEqual(['B5', 'C6', 'I5', 'H4', 'L5'])
+  expect(game.view.order[0].actorId).toBe(d)
+  expect(roll).toHaveBeenCalledTimes(14)
+  game.begin()
+  expect(game.view.active?.instanceId).toBe(d)
+  expect(roll).toHaveBeenCalledTimes(14)
 })
