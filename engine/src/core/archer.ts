@@ -1,5 +1,5 @@
 import { onField, type Battle, type Hex, type Profile, type Unit } from '../contracts'
-import { distance } from './hex'
+import { distance, facingToward } from './hex'
 import { canSee, destinations, heroes, type Approach } from './navigation'
 
 export function rangedWeapon(profile: Profile) {
@@ -39,24 +39,25 @@ export function cancelWatch(state: Battle, actor: Unit) {
   actor.watch = undefined
 }
 
-// Перевіряємо втрату видимості з попереднього гекса, не записуючи прихований шлях.
+export function watchHex(state: Battle, actor: Unit, hex: Hex) {
+  if (actor.hex === hex || !actor.reactionAvailable || !inRange(state, actor, actor.hex, hex)) return false
+  cancelWatch(state, actor)
+  actor.watch = { hex }
+  actor.facing = facingToward(state.content.cells[actor.hex], state.content.cells[hex])
+  actor.actionAvailable = false
+  state.events.push({ kind: 'watch', actorId: actor.instanceId, from: actor.hex, hex, active: true })
+  return true
+}
+
+// Автоматичне стеження за героєм не змінює заданої точки засідки.
 export function observeStep(state: Battle, hero: Unit, from: Hex) {
+  const targetId = hero.instanceId
   for (const enemy of Object.values(state.units)) {
     if (enemy.side === hero.side || !onField(enemy)) continue
-    const profile = state.content.profiles[enemy.profileId]
-    if (!profile.features?.overwatch && enemy.profileId !== 'cautious_fighter') continue
-    const targetId = hero.instanceId
-    if (canSee(state, enemy.hex, hero.hex)) {
-      if (enemy.lastSeen?.[targetId]) {
-        enemy.lastSeen = { ...enemy.lastSeen }
-        delete enemy.lastSeen[targetId]
-      }
-      continue
-    }
-    if (!canSee(state, enemy.hex, from)) continue
-    enemy.lastSeen = { ...enemy.lastSeen, [targetId]: from }
     if (
-      !profile.features?.overwatch ||
+      !state.content.profiles[enemy.profileId].features?.overwatch ||
+      (enemy.watch && !enemy.watch.targetId) ||
+      enemy.lastSeen?.[targetId] !== from ||
       !enemy.reactionAvailable ||
       !heroes(state, enemy).includes(hero) ||
       !inRange(state, enemy, enemy.hex, from)
@@ -76,8 +77,8 @@ export function observeStep(state: Battle, hero: Unit, from: Hex) {
 export function watchingArcher(state: Battle, hero: Unit) {
   return Object.values(state.units).find(
     (enemy) =>
-      enemy.watch?.targetId === hero.instanceId &&
-      enemy.watch.hex === hero.hex &&
+      enemy.watch?.hex === hero.hex &&
+      (!enemy.watch.targetId || enemy.watch.targetId === hero.instanceId) &&
       onField(enemy) &&
       enemy.reactionAvailable &&
       heroes(state, enemy).includes(hero) &&

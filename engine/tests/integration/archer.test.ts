@@ -137,6 +137,17 @@ test.each(Array.from({ length: 20 }, (_, i) => i + 1))(
   },
 )
 
+test('критичний Укус при виході змушує Стрільця підвестися до кроку й оплатити рух', () => {
+  const data = arena(dog, archer)
+  data.spawns[0].hex = 'K5'
+  const { game, unit } = play(data, [1, 20, 10, 20, 2, 2, 1])
+  game.meleeRoll()
+  game.meleeRoll()
+  expect(game.view.events.map(e => e.kind)).toEqual(['strike', 'stand', 'move', 'strike'])
+  expect(game.view.events[0]).toMatchObject({ knockedDown: true })
+  expect(unit(archer)).toMatchObject({ hex: 'L6', prone: false, movementFt: 10 })
+})
+
 test('смертельний удар кинджала до кроку скасовує Відступ і постріл', () => {
   const data = arena(hero, archer)
   data.spawns[0].hex = 'K5'

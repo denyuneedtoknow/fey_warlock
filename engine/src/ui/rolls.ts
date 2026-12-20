@@ -67,10 +67,15 @@ export function shotHint(shot: Shot) {
 
 export function aimPanel(shot: Shot, beam: number) {
   const attack = shot.attack
+  const penalty = shot.targetProne
+    ? shot.distance === 1
+      ? 'Ціль лежить поруч. Перевага й перешкода скасовуються.'
+      : 'Перешкода · ціль лежить. Беремо нижчий d20.'
+    : attack.mode === 'disadvantage' ? 'Перешкода · ворог поруч. Беремо нижчий d20.' : ''
   return `<div class="roll-sub">Промінь ${beam} · ${sectors[shot.sector]} · ${shot.distance} гекс. · ${beam === 1 ? '1 дія' : 'Продовження дії'} · без слота</div>
     <div class="breakdown roll-sum">Влучання <strong>${formula(attack)}</strong></div>
     ${bonusRows(attack)}
-    ${attack.mode === 'disadvantage' ? '<p class="penalty">Перешкода · ворог поруч. Беремо нижчий d20.</p>' : ''}
+    ${penalty ? `<p class="penalty">${penalty}</p>` : ''}
     <div class="breakdown roll-sum">Силова шкода <strong>${formula(shot.damage)}</strong></div>
     ${bonusRows(shot.damage)}
     <p class="roll-sub">${route(shot)}</p>
@@ -139,9 +144,9 @@ export function meleeDescription(event: StrikeEvent) {
     melee: { strike, step },
     pushedTo,
   } = event
-  if (step === 'push') return pushedTo ? 'Відкинуто на ' + pushedTo : 'Ціль устояла'
+  if (step === 'push') return pushedTo ? 'Відкинуто на ' + pushedTo : 'Ціль залишається на місці.'
   if (strike.chance) {
-    const options = combatText.bite[roll.hit ?? 'damage']
+    const options = combatText.bite[event.knockedDown ? 'knockdown' : roll.hit ?? 'damage']
     return options[(roll.kept - 1) % options.length].replace('{damage}', String(roll.total))
   }
   return roll.hit ? hitLabels[roll.hit] : roll.total + ' шкоди'
@@ -159,14 +164,16 @@ export function meleePanel(strike: Strike, pending?: Melee, result?: StrikeEvent
   const heading = `<div class="roll-sub">${escape(strike.name)} · ${strike.reaction ? 'Атака при нагоді' : '1 дія'}</div>`
   if (!result) {
     const push = strike.push.length
-      ? `<p class="roll-sub">Поштовх · ${strike.chance}% · ${strike.push.join(' → ')}</p>`
+      ? `<p class="roll-sub">Звичайне влучання · ${strike.chance}% на поштовх · ${strike.push.join(' → ')}</p>`
       : ''
     return (
       heading +
       `<div class="breakdown roll-sum">Влучання<strong>${formula(strike.attack)}</strong></div>
       ${bonusRows(strike.attack)}
+      ${strike.attack.mode !== 'normal' ? `<p class="roll-sub">${modes[strike.attack.mode]} · ціль лежить</p>` : ''}
       <div class="breakdown roll-sum">Шкода<strong>${formula(strike.damage)}</strong></div>
       ${bonusRows(strike.damage)}${push}
+      ${strike.knockdownOnCritical ? '<p class="roll-sub">Критичне влучання · збиває з ніг на місці</p>' : ''}
       <div class="actions">${pending ? '' : '<button data-click="close">Назад</button>'}${button}</div>`
     )
   }

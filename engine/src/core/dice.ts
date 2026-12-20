@@ -1,9 +1,17 @@
-import type { Hit, Roll, RollMode, RollSpec } from '../contracts'
+import type { Hit, Roll, RollMode, RollSpec, Unit } from '../contracts'
 import { dice } from '../contracts'
 
 export function rollMode(advantage: boolean, disadvantage: boolean): RollMode {
   if (advantage === disadvantage) return 'normal'
   return advantage ? 'advantage' : 'disadvantage'
+}
+
+export function attackDice(actor: Unit, target: Unit, steps: number, penalty = false) {
+  const mode = rollMode(
+    !!target.prone && steps === 1,
+    penalty || !!actor.prone || (!!target.prone && steps > 1),
+  )
+  return { die: 20 as const, count: mode === 'normal' ? 1 : 2, mode }
 }
 
 export function validFaces(spec: RollSpec, faces: readonly number[]) {

@@ -1,5 +1,6 @@
 import { assassinRoute, atEdge, escapePath, fleeing } from './assassin'
-import { affordablePath } from './navigation'
+import { affordablePath, canSee, destinations, heroes, stepCost } from './navigation'
+import { relocate } from './sight'
 import {
   archerRoute,
   archerTarget,
@@ -7,6 +8,7 @@ import {
   observeStep,
   threatened,
   watchingArcher,
+  watchHex,
 } from './archer'
 import { onField, type Battle, type Hex, type Unit } from '../contracts'
 import { direction, distance } from './hex'
@@ -27,21 +29,78 @@ function prepareEnemy(state: Battle, actor: Unit) {
         ? assassinRoute(state, actor)
         : thugRoute(state, actor.instanceId)
   if (!route) return
+  state.enemyTarget = route.targetId
+  planTravel(state, actor, route.path)
+}
+
+function planTravel(state: Battle, actor: Unit, path: Hex[]) {
   const { hexSizeFt, profiles } = state.content
-  const dash = profiles[actor.profileId].features?.dash
+  const { speedFt, features } = profiles[actor.profileId]
+  const dash = features?.dash
   if (
     dash &&
-    ((dash.useOnOpening && state.round === 1) || route.path.length * hexSizeFt > actor.movementFt)
+    !actor.dashed &&
+    path.length &&
+    ((dash.useOnOpening && state.round === 1) || path.length * hexSizeFt > actor.movementFt)
   ) {
-    actor.movementFt *= dash.movementMultiplier
+    actor.dashed = true
+    actor.movementFt += speedFt * (dash.movementMultiplier - 1)
   }
-  state.enemyTarget = route.targetId
-  state.travel = affordablePath(state, actor, route.path)
+  state.travel = affordablePath(state, actor, path)
+}
+
+// Наказ споживаємо до першого кроку. Кидок реакції може перервати рух,
+// але повернення в settle не має повторно запускати наказ або давати новий рух.
+function followOrder(state: Battle, actor: Unit) {
+  const order = state.pendingOrder
+  state.pendingOrder = undefined
+  if (actor.watch && !actor.watch.targetId) cancelWatch(state, actor)
+  if (!order) return
+  const event = { kind: 'order' as const, actorId: actor.instanceId, from: actor.hex, order }
+  if (order.action === 'wait') {
+    actor.actionAvailable = false
+    state.events.push(event)
+    return
+  }
+  if (order.action === 'watch') {
+    if (!watchHex(state, actor, order.hex)) state.events.push({ ...event, failed: true })
+    return
+  }
+  if (order.action === 'route') {
+    const { cells } = state.content
+    const blocked = new Set(
+      Object.values(state.units)
+        .filter((u) => u.side !== actor.side && onField(u))
+        .map((u) => u.hex),
+    )
+    // Після попередніх ходів ворог уже може стояти на одному з кроків.
+    const path: Hex[] = []
+    for (const hex of order.path.slice(order.path.indexOf(actor.hex) + 1)) {
+      const from = cells[path.at(-1) ?? actor.hex]
+      if (cells[hex]?.terrain !== '.' || direction(from, cells[hex]) < 0 || blocked.has(hex)) break
+      path.push(hex)
+    }
+    planTravel(state, actor, path)
+    const end = state.travel?.at(-1) ?? actor.hex
+    state.events.push(end === order.path.at(-1) ? event : { ...event, failed: true })
+    return
+  }
+  for (const { hex, path } of destinations(state, actor)) {
+    if (hex !== order.hex) continue
+    state.events.push(event)
+    planTravel(state, actor, path)
+    return
+  }
+  state.events.push({ ...event, failed: true })
 }
 
 // Зір і «Насторожі» перевіряємо на фактичному гексі появи, зокрема після телепортації.
 export function afterHeroMove(state: Battle, actor: Unit, previous: Hex) {
   observeStep(state, actor, previous)
+  triggerWatch(state, actor)
+}
+
+export function triggerWatch(state: Battle, actor: Unit) {
   const watcher = watchingArcher(state, actor)
   const shot = watcher && strikeInfo(state, watcher.instanceId, actor.instanceId, true, { ranged: true })
   if (shot) beginStrike(state, shot)
@@ -49,13 +108,19 @@ export function afterHeroMove(state: Battle, actor: Unit, previous: Hex) {
 
 // Маршрут зберігається до кидка реакції. Після промаху чи несмертельного
 // удару перевіряємо той самий вихід для решти учасників у порядку ініціативи.
-function walk(state: Battle, actor: Unit) {
-  const { cells, hexSizeFt, profiles } = state.content
+function walk(state: Battle, actor: Unit, ordered = false) {
+  const { cells, profiles } = state.content
   const from = actor.hex
   const path: string[] = []
   const dash = actor.movementFt > profiles[actor.profileId].speedFt
-  const route = state.travel!
-  for (const hex of route) {
+  let route = [...state.travel!]
+  const searchHex = () =>
+    actor.profileId === 'cautious_fighter' && state.enemyTarget
+      ? actor.lastSeen?.[state.enemyTarget]
+      : undefined
+  let searching = searchHex()
+  while (route.length) {
+    const hex = route[0]
     const retreat = profiles[actor.profileId].features?.retreat
     if (
       retreat?.mode === 'check' &&
@@ -85,15 +150,25 @@ function walk(state: Battle, actor: Unit) {
     cancelWatch(state, actor)
     if (!path.length) state.events.push({ kind: 'move', actorId: actor.instanceId, path, from, dash })
     actor.facing = direction(cells[actor.hex], cells[hex])
-    actor.hex = hex
-    actor.movementFt -= hexSizeFt
+    relocate(state, actor, hex)
+    actor.movementFt -= stepCost(state, actor)
     path.push(hex)
-    // Під час пошуку ціль може з’явитися раніше за останній відомий гекс.
+    route.shift()
+    const inTransit = Object.values(state.units).some((u) => u !== actor && onField(u) && u.hex === hex)
+    // Перебудовуємо решту маршруту, коли Вбивця знайшов ціль або перевірив її слід.
+    // На гексі союзника зупинятися не можна.
+    if (searching && searching !== searchHex() && !inTransit) {
+      const plan = assassinRoute(state, actor)
+      state.enemyTarget = plan?.targetId
+      route = plan ? affordablePath(state, actor, plan.path) : []
+      searching = searchHex()
+    }
     if (
       actor.profileId === 'archer' &&
+      !ordered &&
+      !inTransit &&
       archerTarget(state, actor) &&
-      !threatened(state, actor) &&
-      !Object.values(state.units).some((u) => u !== actor && onField(u) && u.hex === hex)
+      !threatened(state, actor)
     ) {
       state.travel = undefined
       return
@@ -103,7 +178,23 @@ function walk(state: Battle, actor: Unit) {
       if (state.melee) break
     }
   }
-  state.travel = path.length < route.length ? route.slice(path.length) : undefined
+  state.travel = route.length ? route : undefined
+}
+
+function waitReason(state: Battle, actor: Unit) {
+  if (actor.profileId !== 'cautious_fighter' && actor.profileId !== 'archer') return
+  const target = state.enemyTarget && state.units[state.enemyTarget]
+  if (!target) {
+    const known = heroes(state, actor).some(
+      (u) => actor.lastSeen?.[u.instanceId] || canSee(state, actor.hex, u.hex),
+    )
+    if (!known) return 'lostSight'
+    return actor.profileId === 'archer' ? 'outOfReach' : 'noRoute'
+  }
+  if (!canSee(state, actor.hex, target.hex)) return 'searching'
+  if (actor.profileId === 'archer') return 'outOfReach'
+  const { cells } = state.content
+  if (distance(cells[actor.hex], cells[target.hex]) > 1) return 'outOfReach'
 }
 
 // Правила ведуть бій до наступного вибору героя або запиту кидка.
@@ -111,8 +202,25 @@ function walk(state: Battle, actor: Unit) {
 export function settle(state: Battle): Battle {
   while (state.activeId && !state.melee && !state.retreatCheck) {
     const actor = state.units[state.activeId]
-    if (onField(actor) && actor.side === 'enemies' && actor.actionAvailable && !state.enemyTarget)
-      prepareEnemy(state, actor)
+    if (onField(actor) && actor.prone) {
+      const costFt = state.content.profiles[actor.profileId].speedFt / 2
+      if (costFt > 0 && actor.movementFt >= costFt) {
+        actor.movementFt -= costFt
+        actor.prone = false
+        state.events.push({ kind: 'stand', actorId: actor.instanceId, costFt })
+      }
+      // Укус як реакція перериває вже спланований маршрут перед кроком.
+      if (state.travel) state.travel = affordablePath(state, actor, state.travel)
+    }
+    if (onField(actor) && actor.side === 'enemies' && actor.actionAvailable && !state.enemyTarget) {
+      if (!fleeing(state, actor)) {
+        followOrder(state, actor)
+        // Поки ШІ не обрав ціль, тут може залишатися шлях з наказу.
+        if (state.travel) walk(state, actor, true)
+        if (state.melee || state.retreatCheck) return state
+      }
+      if (actor.actionAvailable) prepareEnemy(state, actor)
+    }
     if (state.travel) walk(state, actor)
     if (state.melee || state.retreatCheck) return state
     if (actor.hp && actor.side === 'heroes') return state
@@ -141,7 +249,12 @@ export function settle(state: Battle): Battle {
         beginStrike(state, strike)
         return state
       }
-      state.events.push({ kind: 'wait', actorId: actor.instanceId, round: state.round })
+      state.events.push({
+        kind: 'wait',
+        actorId: actor.instanceId,
+        round: state.round,
+        reason: waitReason(state, actor),
+      })
     }
     state.enemyTarget = undefined
     actor.provokedBy = undefined

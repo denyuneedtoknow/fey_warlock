@@ -41,7 +41,11 @@ export function* destinations(state: Battle, actor: Unit, fleeing = false): Gene
 }
 
 export function affordablePath(state: Battle, actor: Unit, path: Hex[]) {
-  const steps = path.slice(0, Math.floor(actor.movementFt/state.content.hexSizeFt))
+  const steps = path.slice(0, Math.floor(actor.movementFt / stepCost(state, actor)))
   while (steps.length && Object.values(state.units).some(u=>onField(u) && u.hex===steps.at(-1))) steps.pop()
   return steps
+}
+
+export function stepCost(state: Battle, actor: Unit) {
+  return state.content.hexSizeFt * (actor.prone ? 2 : 1)
 }

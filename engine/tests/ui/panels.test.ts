@@ -7,6 +7,19 @@ import { card, member, movement } from '../../src/ui/panels'
 const game = session(loadContent(), () => 10)
 const { participants } = game.view
 
+test('усі учасники засідки мають власні мальовані портрети без літер у панелі й картках', () => {
+  const div = document.createElement('div')
+  for (const unit of participants) {
+    for (const html of [member(unit, false), card(unit, game.view)]) {
+      div.innerHTML = html
+      const image = div.querySelector<HTMLImageElement>('.portrait img')!
+      expect(image.className).toBe('painted')
+      expect(div.querySelector('.portrait b')).toBeNull()
+      expect(image.src).toContain(unit.profileId + '.webp')
+    }
+  }
+})
+
 test('картка героя містить доступні дії й інвентар із профілю', () => {
   const div = document.createElement('div')
   div.innerHTML = card(participants[0], game.view)

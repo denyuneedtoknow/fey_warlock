@@ -66,10 +66,15 @@ test('огляд, поворот, скасування, зміна ходу та
   const click = (cmd: string) => query(`[data-click="${cmd}"]`).click()
   const active = () => (board.draw.mock.calls.at(-1)![0] as View).active
   try {
-    expect(root.querySelectorAll('.turn')).toHaveLength(5)
-    expect(query('.turn[aria-current=true]').textContent).toBe('d13')
-    click('initiative')
+    const portraits = Array.from(root.querySelectorAll('.turn img'), (img) => img.getAttribute('src'))
+    expect(portraits).toHaveLength(5)
+    expect(new Set(portraits).size).toBe(5)
+    expect(query('#turns').textContent).not.toContain('@')
+    expect(query('.turn[aria-current=true]').textContent).toBe('13')
+    expect(query('.turn[aria-current=true]').title).toBe('Шип · 10 + 3 = 13')
+    query('.turn[aria-current=true] img').click()
     expect(query('dialog').textContent).toContain('10 + 3 = 13')
+    expect(Array.from(root.querySelectorAll('.rolls img'), (img) => img.getAttribute('src'))).toEqual(portraits)
     click('close')
     query('[data-detail=dionys_1]').click()
     expect(active()?.instanceId).toBe('shyp_1')
@@ -83,6 +88,7 @@ test('огляд, поворот, скасування, зміна ходу та
     expect(active()).toMatchObject({ facing: 3, hex: 'C6', movementFt: 40 })
     click('end')
     expect(active()?.instanceId).toBe('dionys_1')
+    expect(query('.turn[aria-current=true] img').getAttribute('src')).toContain('dionys.webp')
     click('log')
     expect(query('dialog').textContent).toContain('Стрілець → Шип · Лук')
     click('close')
@@ -100,7 +106,8 @@ test('огляд, поворот, скасування, зміна ходу та
     click('restart')
     click('enterBattle')
     expect(query('#round').textContent).toBe('01')
-    expect(query('.turn[aria-current=true]').textContent).toBe('d4')
+    expect(query('.turn[aria-current=true]').textContent).toBe('4')
+    expect(query('.turn[aria-current=true] img').getAttribute('src')).toContain('shyp.webp')
     expect(active()?.facing).toBe(0)
   } finally {
     random.mockRestore()
@@ -204,6 +211,37 @@ test('вільні кидки відображають обидві грані �
   }
 })
 
+test('падіння з’являється після шкоди критичного Укусу, без перевірки поштовху', () => {
+  const root = document.createElement('div')
+  document.body.append(root)
+  const data = loadContent()
+  data.spawns[2].hex = 'D6'
+  const random = vi.spyOn(Math, 'random').mockReturnValue(0.45)
+  const unmount = mountFight(root, data)
+  const query = (selector: string) => root.querySelector<HTMLElement>(selector)!
+  const click = (cmd: string) => query(`[data-click="${cmd}"]`).click()
+  try {
+    click('bite')
+    board.pick('D6')
+    random.mockReturnValueOnce(0.99)
+    click('melee')
+    expect(query('.combat-result').textContent).toContain('Критичне влучання')
+    expect(query('.combat-result').textContent).not.toContain('з ніг')
+    click('melee')
+    expect(query('.combat-result').textContent).toContain('з ніг')
+    expect(query('dialog').textContent).not.toContain('1d100')
+    click('close')
+    expect(query('#enemies').textContent).toContain('Збитий з ніг')
+    click('log')
+    expect(query('dialog').textContent).toContain('збиває ворога з ніг')
+    expect(query('dialog').textContent).not.toMatch(/устояла|1d100/)
+  } finally {
+    random.mockRestore()
+    unmount()
+    root.remove()
+  }
+})
+
 test('Головоріз підходить, Шип кидає Укус і бачить небезпеку перед виходом', () => {
   const root = document.createElement('div')
   document.body.append(root)
@@ -232,6 +270,7 @@ test('Головоріз підходить, Шип кидає Укус і ба�
     expect(query('dialog').textContent).toContain('1d100')
     click('melee')
     expect(query('.combat-result.failure').textContent).toContain('Без поштовху')
+    expect(query('.combat-result').textContent).toContain('Ціль залишається на місці.')
     click('close')
     board.pick('B6')
     expect(query('#prompt').textContent).toContain('Атака при нагоді')
@@ -386,6 +425,8 @@ test('п’ять портретів і кидків, натискання «Д�
     const dialog = root.querySelector('dialog')!
     expect(dialog.open).toBe(true)
     expect(dialog.querySelectorAll('.portrait img')).toHaveLength(5)
+    expect(dialog.querySelectorAll('.portrait img.painted')).toHaveLength(5)
+    expect(dialog.querySelectorAll('.portrait b')).toHaveLength(0)
     expect(dialog.querySelectorAll('.initiative-die')).toHaveLength(5)
     expect(dialog.querySelectorAll('.initiative-roll.rolled')).toHaveLength(0)
     expect(dialog.dispatchEvent(new Event('cancel', { cancelable: true }))).toBe(false)
@@ -401,11 +442,10 @@ test('п’ять портретів і кидків, натискання «Д�
     expect(dialog.open).toBe(false)
     expect(root.inert).toBe(true)
     vi.advanceTimersByTime(430)
-    expect(Array.from(root.querySelectorAll('.turn.revealed'), (t) => t.textContent)).toEqual([
-      'c21',
-      'g14',
-      'd8',
-    ])
+    const revealed = root.querySelectorAll('.turn.revealed')
+    expect(Array.from(revealed, (t) => t.textContent)).toEqual(['21', '14', '8'])
+    expect(Array.from(revealed, (t) => t.querySelector('img')?.getAttribute('src')?.split('/').pop()))
+      .toEqual(['cautious_fighter.webp', 'thug.webp', 'shyp.webp'])
     click('end')
     board.pick('D6')
     expect(random).toHaveBeenCalledTimes(5)

@@ -1,6 +1,7 @@
 import { onField } from '../contracts'
 import type { Participant, View } from '../app'
 import { icon } from './icons'
+import { paintedPortraits } from './portraits'
 import crest from './crest.svg'
 
 const pictures = import.meta.glob<string>('../../../assets/runtime/portraits/*.svg', {
@@ -24,9 +25,13 @@ export function escape(value: string) {
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
 }
-export function portrait(unit: Participant) {
-  const src = pictures['../../../assets/runtime/portraits/' + unit.profileId + '.svg']
-  return `<span class="portrait"><img src="${src}" alt=""/><b>${escape(unit.profile.symbol)}</b></span>`
+export function portrait(unit: Participant, size: 'full' | 'compact' = 'full') {
+  const painting = paintedPortraits.get(unit.profileId)
+  const src = painting?.src ?? pictures['../../../assets/runtime/portraits/' + unit.profileId + '.svg']
+  const image = `<img class="${painting ? 'painted' : 'pixel'}" src="${src}" alt="" draggable="false"/>`
+  if (size === 'compact') return image
+  const badge = painting ? '' : `<b>${escape(unit.profile.symbol)}</b>`
+  return `<span class="portrait">${image}${badge}</span>`
 }
 
 export function layout(name: string) {
@@ -89,6 +94,13 @@ export function condition(unit: Participant) {
   return unit.hp * 2 <= unit.profile.maxHp ? 'Тяжко поранений' : 'Поранений'
 }
 
+function enemyStatus(unit: Participant) {
+  if (!onField(unit)) return condition(unit)
+  if (unit.prone) return 'Збитий з ніг'
+  if (unit.watch) return 'Насторожі · ' + unit.watch.hex
+  return unit.hp === unit.profile.maxHp ? roles[unit.profileId] : condition(unit)
+}
+
 export function member(unit: Participant, active: boolean) {
   const p = unit.profile
   const name = escape(p.name)
@@ -100,7 +112,7 @@ export function member(unit: Participant, active: boolean) {
     <button data-detail="${id}" aria-current="${active}" aria-label="Оглянути · ${name}">
       ${portrait(unit)}
       <span class="summary"><span class="name">${name} <small>${unit.escaped ? '—' : unit.hex}</small></span>
-        ${hero ? hp : `<span class="role">${unit.watch ? 'Насторожі · ' + unit.watch.hex : unit.hp === p.maxHp && !unit.escaped ? roles[p.id] : condition(unit)}</span>`}
+      ${hero ? hp : `<span class="role">${enemyStatus(unit)}</span>`}
       </span>
       ${hero ? '' : icon('arrow')}
     </button>
@@ -130,11 +142,15 @@ export function card(unit: Participant, view: View) {
     values.length ? `<h3>${title}</h3><ul>${values.map((v) => '<li>' + v + '</li>').join('')}</ul>` : ''
   const gear = section('Споряджено', things.length ? things : ['Без спорядження'])
   const status = onField(unit)
-    ? `<p>${unit.reactionAvailable ? 'Реакція доступна' : 'Реакцію витрачено'}${unit.disengaged ? ' · Відхід' : ''}${unit.rageTurns ? ' · Лють' : ''}${unit.watch ? ' · Насторожі · ' + unit.watch.hex + ' · ' + escape(view.participants.find((u) => u.instanceId === unit.watch!.targetId)!.profile.name) : ''}${unit.provokedBy ? ' · Відволікається на Шипа' : ''}${unit.rescuesUsed ? ' · Порятунок використано' : ''}</p>`
+    ? `<p>${unit.reactionAvailable ? 'Реакція доступна' : 'Реакцію витрачено'}${unit.disengaged ? ' · Відхід' : ''}${unit.rageTurns ? ' · Лють' : ''}${unit.watch ? ' · Насторожі · ' + unit.watch.hex + ' · ' + (unit.watch.targetId ? escape(view.participants.find((u) => u.instanceId === unit.watch!.targetId)!.profile.name) : 'Будь-який герой') : ''}${unit.provokedBy ? ' · Відволікається на Шипа' : ''}${unit.rescuesUsed ? ' · Порятунок використано' : ''}</p>`
     : ''
   const bio = `<div class="bio ${unit.side === 'enemies' ? 'enemy' : ''}">${portrait(unit)}<div><b>${roles[p.id]}</b><p>${unit.hex} · Погляд ${facing[unit.facing]}</p></div></div>`
-  if (unit.side === 'enemies')
-    return bio + status + '<p>' + condition(unit) + '</p>' + section('Видиме спорядження', things)
+  if (unit.side === 'enemies') {
+    const prone = unit.prone && onField(unit)
+      ? '<p>Збитий з ніг · підведення коштує половину швидкості.</p>'
+      : ''
+    return bio + status + prone + '<p>' + condition(unit) + '</p>' + section('Видиме спорядження', things)
+  }
   const stats = [
     ['СИЛ', 'str'],
     ['СПР', 'dex'],
@@ -166,18 +182,20 @@ export function card(unit: Participant, view: View) {
   )
 }
 
-export function turnOrder(view: View) {
+export function turnOrder(view: View, name?: (id: string) => string) {
   const entries = view.order
     .filter((e) => view.participants.some((u) => u.instanceId === e.actorId && onField(u)))
     .map(({ actorId, roll, modifier, total }) => {
       const unit = view.participants.find((u) => u.instanceId === actorId)!
       const formula = `${roll} ${modifier < 0 ? '−' : '+'} ${Math.abs(modifier)} = ${total}`
-      const label = unit.profile.name + ' · ' + formula
+      const title = name?.(actorId) ?? unit.profile.name
+      const label = title + ' · ' + formula
       const current = unit === view.active
+      const face = portrait(unit, 'compact')
       return {
         label,
-        token: `<span class="turn ${unit.side}" aria-current="${current}" title="${escape(label)}" aria-label="${escape(label)}"><b>${escape(unit.profile.symbol)}</b>${total}</span>`,
-        row: `<li aria-current="${current}">${escape(unit.profile.name)}${current ? ' · хід' : ''}<b>${formula}</b></li>`,
+        token: `<span class="turn ${unit.side}" aria-current="${current}" title="${escape(label)}" aria-label="${escape(label)}">${face}<b>${total}</b></span>`,
+        row: `<li aria-current="${current}"><span>${face}${escape(title)}${current ? ' · хід' : ''}<b>${formula}</b></span></li>`,
       }
     })
   return {
@@ -189,13 +207,13 @@ export function turnOrder(view: View) {
   }
 }
 
-export const help = `<p>На початку бою кожен кидає 1d20 і додає модифікатор Спритності. Натисніть «До бою», щоб побачити поле та чергу ходів. Натисніть «Ініціатива», щоб переглянути кидки. Головоріз зближується та б’є довбнею. Вбивця обходить за спину для двох ударів шаблею, безпечно відступає й тікає за 1 HP. Стрілець б’є з лука і намагається відійти від сусідів. Якщо герой зник за укриттям, мішень на гексі показує приціл «Насторожі». Повернення того ж героя на цей гекс викликає постріл навіть під час Відходу. Атака проти Стрільця або його рух збиває приціл.</p>
+export const help = `<p>На початку бою кожен кидає 1d20 і додає модифікатор Спритності. Натисніть «До бою», щоб побачити поле та чергу ходів. Натисніть «Ініціатива», щоб переглянути кидки. Головоріз зближується та б’є довбнею. Вбивця обходить за спину для двох ударів шаблею, безпечно відступає й тікає за 1 HP. Стрілець б’є з лука і намагається відійти від сусідів. Якщо герой зник за укриттям, мішень на гексі показує приціл «Насторожі». Повернення того ж героя на цей гекс викликає постріл навіть під час Відходу. За наказом із редактора Стрілець може також прикривати гекс до свого наступного ходу. У такому разі він реагує на першого героя, який туди ступить. Атака проти Стрільця або його рух збиває приціл.</p>
   <h3>Хід героя</h3>
   <p>Золотий контур позначає героя, який ходить. Ліва кнопка на підсвіченому гексі показує маршрут. Натисніть той самий гекс ще раз або кнопку «Підтвердити», щоб почати рух. Права кнопка чи Esc скасовують маршрут.</p>
   <p>Права кнопка на іншому гексі повертає героя в його бік без витрати руху й дії. Трикутник показує напрям погляду. Після руху герой дивиться в напрямі останнього кроку.</p>
   <p>Натисніть «Завершити хід», щоб передати хід наступному учаснику. Натискання на персонажа відкриває його картку.</p>
   <h3>Шип</h3>
-  <p>Підійдіть на сусідній гекс, виберіть «Укус» або «Відволікти» й натисніть на ворога. Після несмертельного Укусу результат 1–33 на d100 відкидає ціль до двох гексів. Відволікання повертає ворога до Шипа й змушує переслідувати його на наступному ході.</p>
+  <p>Підійдіть на сусідній гекс, виберіть «Укус» або «Відволікти» й натисніть на ворога. Якщо ціль вижила, критичний Укус збиває її з ніг на місці. Підведення коштує половину швидкості. Після звичайного влучання 1–33 на d100 відкидає ціль до двох гексів. Відволікання повертає ворога до Шипа й змушує переслідувати його на наступному ході.</p>
   <h3>Атака при нагоді</h3>
   <p>Вихід із зони сусідніх гексів провокує удар перед кроком. Кожен учасник має одну реакцію до початку власного ходу. «Відхід» витрачає дію й захищає до кінця ходу. Шип реагує Укусом, Діоніс — спорядженим кинджалом. Кидки героїв виконуєте ви.</p>
   <h3>Туманний Крок</h3>

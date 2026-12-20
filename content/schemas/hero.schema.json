@@ -160,6 +160,7 @@
         "pushHexes": { "$ref": "#/$defs/positive" },
         "maxPushesPerCast": { "$ref": "#/$defs/positive" },
         "pushChance": { "type": "number", "minimum": 0, "maximum": 1 },
+        "knockdownOnCritical": { "type": "boolean" },
         "pullHexes": { "$ref": "#/$defs/positive" },
         "maxPullSize": { "$ref": "#/$defs/id" },
         "enemyPhases": { "$ref": "#/$defs/positive" },

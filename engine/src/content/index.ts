@@ -20,8 +20,19 @@ export const sources = {
   heroes: { dionys, shyp },
   enemies: { thug, cautious_fighter, archer },
 }
+export type Placement = Omit<Spawn, 'side'>
+export type Encounter = Omit<typeof street_ambush, '$schema' | 'enemies'> & {
+  $schema?: string
+  map: { lamps?: string[] }
+  enemies: Placement[]
+}
+
 const ajv = new Ajv2020()
+// Порожній список ворогів допустимий лише в локальній чернетці редактора.
+const draftSchema = structuredClone(encounterSchema)
+draftSchema.properties.enemies.minItems = 0
 const validate = {
+  draft: ajv.compile(draftSchema),
   encounter: ajv.compile(encounterSchema),
   catalog: ajv.compile(catalogSchema),
   heroes: ajv.compile(heroSchema),
@@ -40,7 +51,7 @@ export class ContentError extends Error {
   }
 }
 
-function checkFile(file: string, data: { id: string }, validator: ValidateFunction) {
+function checkSchema(file: string, data: unknown, validator: ValidateFunction) {
   if (!validator(data)) {
     const error = validator.errors![0]
     const field =
@@ -69,6 +80,10 @@ function checkFile(file: string, data: { id: string }, validator: ValidateFuncti
       reasons[error.keyword] ?? 'значення не відповідає схемі',
     )
   }
+}
+
+function checkFile(file: string, data: { id: string }, validator: ValidateFunction) {
+  checkSchema(file, data, validator)
   if (!file.endsWith('/' + data.id + '.json')) {
     throw new ContentError(file, 'id', 'id_mismatch', 'ключ має збігатися з назвою файлу')
   }
@@ -130,12 +145,7 @@ function checkProfile(file: string, profile: SourceProfile, items: Record<string
       throw new ContentError(file, path + '.id', 'duplicate_attack', 'повтор ключа атаки')
     seen.add(attack.id)
     if (attack.longRangeFt !== undefined && attack.longRangeFt < attack.rangeFt) {
-      throw new ContentError(
-        file,
-        path + '.longRangeFt',
-        'range',
-        'гранична дальність менша за звичайну',
-      )
+      throw new ContentError(file, path + '.longRangeFt', 'range', 'гранична дальність менша за звичайну')
     }
   })
 }
@@ -159,24 +169,44 @@ function readProfiles(data: typeof sources): Content['profiles'] {
   return profiles
 }
 
-function fail(path: string, code: string, detail: string): never {
-  throw new ContentError(encounterFile, path, code, detail)
+export function houseLamps({ rows, lamps }: Encounter['map']): string[] {
+  if (lamps) return lamps
+  // Мапи до появи вибору ліхтарів мали фіксовані позиції за індексом гекса.
+  const width = rows[0].length
+  return [1, 5, 9, 12, 22, 72, 83, 94]
+    .filter((i) => rows[Math.floor(i / width)]?.[i % width] === '#')
+    .map((i) => String.fromCharCode(65 + (i % width)) + (Math.floor(i / width) + 1))
 }
 
-function readMap(rows: string[]): Content['cells'] {
+export function readMap(map: Encounter['map'], file = encounterFile): Content['cells'] {
+  const { rows } = map
   const cells: Content['cells'] = {}
   rows.forEach((row, r) => {
-    if (row.length !== rows[0].length) fail(`map.rows[${r}]`, 'width', 'ряди мають різну ширину')
+    if (row.length !== rows[0].length)
+      throw new ContentError(file, `map.rows[${r}]`, 'width', 'ряди мають різну ширину')
     Array.from(row).forEach((terrain, x) => {
       const hex = String.fromCharCode(65 + x) + (r + 1)
       cells[hex] = { hex, q: x - Math.floor(r / 2), r, terrain: terrain as Terrain }
     })
   })
+  houseLamps(map).forEach((hex, i) => {
+    if (cells[hex]?.terrain !== '#')
+      throw new ContentError(file, `map.lamps[${i}]`, 'lamp', `на ${hex} немає будинку`)
+    cells[hex].lamp = true
+  })
   return cells
 }
 
-function checkSpawns(data: typeof sources, cells: Content['cells'], profiles: Content['profiles']) {
-  const encounter = data.street_ambush
+function checkSpawns(
+  file: string,
+  encounter: Encounter,
+  data: typeof sources,
+  cells: Content['cells'],
+  profiles: Content['profiles'],
+) {
+  function fail(path: string, code: string, detail: string): never {
+    throw new ContentError(file, path, code, detail)
+  }
   const occupied = new Map<string, string>()
   const ids = new Set<string>()
   const spawns: Spawn[] = []
@@ -193,8 +223,7 @@ function checkSpawns(data: typeof sources, cells: Content['cells'], profiles: Co
       const { instanceId, profileId, hex } = spawn
       if (!Object.hasOwn(data[side], profileId))
         fail(path + '.profileId', 'profile', `немає профілю ${side}/${profileId}`)
-      if (ids.has(instanceId))
-        fail(path + '.instanceId', 'duplicate_id', `ключ ${instanceId} вже зайнято`)
+      if (ids.has(instanceId)) fail(path + '.instanceId', 'duplicate_id', `ключ ${instanceId} вже зайнято`)
       ground(hex, path + '.hex')
       if (occupied.has(hex)) fail(path + '.hex', 'occupied', `${hex} уже займає ${occupied.get(hex)}`)
       ids.add(instanceId)
@@ -220,36 +249,59 @@ function checkSpawns(data: typeof sources, cells: Content['cells'], profiles: Co
       )
     }
   }
-  encounter.enemies.forEach(({ preferredTargetId, openingPath, profileId, hex }, i) => {
+  encounter.enemies.forEach(({ preferredTargetId, openingPath, orders, profileId, hex }, i) => {
     if (preferredTargetId && !encounter.heroes.some((hero) => hero.instanceId === preferredTargetId)) {
       fail(`enemies[${i}].preferredTargetId`, 'target', 'має вказувати на героя цієї зустрічі')
     }
-    if (!openingPath) return
-    const path = `enemies[${i}].openingPath`
-    if (openingPath.length * encounter.map.hexSizeFt > profiles[profileId].speedFt) {
-      fail(path, 'budget', 'перевищено запас руху')
+    function checkPath(path: string[], field: string, start: string | undefined, budget: number) {
+      if (path.length * encounter.map.hexSizeFt > budget) fail(field, 'budget', 'перевищено запас руху')
+      let from = start
+      path.forEach((step, index) => {
+        const key = `${field}[${index}]`
+        const to = ground(step, key)
+        if (from && (step === start || direction(cells[from], to) < 0))
+          fail(key, 'step', `недопустимий крок ${from} → ${step}`)
+        from = step
+      })
     }
-    let from = cells[hex]
-    openingPath.forEach((step, j) => {
-      const field = `${path}[${j}]`
-      const to = ground(step, field)
-      if (step === hex || direction(from, to) < 0) {
-        fail(field, 'step', `недопустимий крок ${from.hex} → ${step}`)
-      }
-      from = to
+    const profile = profiles[profileId]
+    const turns = new Set<number>()
+    orders?.forEach((order, j) => {
+      const field = `enemies[${i}].orders[${j}]`
+      if (turns.has(order.turn)) fail(field, 'duplicate_turn', 'на цей хід уже є наказ')
+      turns.add(order.turn)
+      if (order.action === 'watch' && profileId !== 'archer')
+        fail(field, 'watch', 'прицілюватися може лише Стрілець')
+      if (order.action === 'route') {
+        const budget = profile.speedFt * (profile.features?.dash?.movementMultiplier ?? 1)
+        // Лише до першого ходу точно відома стартова позиція.
+        checkPath(order.path, field + '.path', order.turn === 1 ? hex : undefined, budget)
+      } else if (order.action !== 'wait') ground(order.hex, field + '.hex')
     })
+    if (openingPath) checkPath(openingPath, `enemies[${i}].openingPath`, hex, profile.speedFt)
   })
   return spawns
 }
 
 export function loadContent(source = sources): Content {
   const data = structuredClone(source)
-  const { street_ambush: encounter, catalog } = data
-  checkFile(encounterFile, encounter, validate.encounter)
+  checkFile(encounterFile, data.street_ambush, validate.encounter)
+  return assemble(encounterFile, data.street_ambush, data)
+}
+
+export function readEncounter(value: unknown, draft = false) {
+  checkSchema('encounter.json', value, draft ? validate.draft : validate.encounter)
+  const encounter = structuredClone(value) as Encounter
+  const content = assemble('encounter.json', encounter, structuredClone(sources))
+  return { encounter, content }
+}
+
+function assemble(file: string, encounter: Encounter, data: typeof sources): Content {
+  const { catalog } = data
   checkFile('items/catalog.json', catalog, validate.catalog)
   const profiles = readProfiles(data)
-  const cells = readMap(encounter.map.rows)
-  const spawns = checkSpawns(data, cells, profiles)
+  const cells = readMap(encounter.map, file)
+  const spawns = checkSpawns(file, encounter, data, cells, profiles)
   return {
     id: encounter.id,
     name: encounter.name,

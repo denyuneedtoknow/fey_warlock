@@ -1,7 +1,8 @@
 import { onField } from '../contracts'
 import { beginStrike, biteTargets, resolveStrike, triggerRage } from './melee'
+import { relocate } from './sight'
 import { mistyStepInfo } from './mistyStep'
-import { afterHeroMove, settle } from './turns'
+import { afterHeroMove, settle, triggerWatch } from './turns'
 import { cancelWatch } from './archer'
 import { resolveRoll, validFaces } from './dice'
 import { applyBlast, blastError } from './blast'
@@ -211,7 +212,7 @@ export function apply(state: Battle, command: Command): Result {
       const from = actor.hex
       actor.bonusActionAvailable = false
       actor.mistyStepsUsed = (actor.mistyStepsUsed ?? 0) + 1
-      actor.hex = command.target
+      relocate(next, actor, command.target)
       next.events.push({ kind: 'mistyStep', actorId, from, to: actor.hex })
       afterHeroMove(next, actor, from)
       break
@@ -244,9 +245,14 @@ export function apply(state: Battle, command: Command): Result {
       next.retreatCheck = undefined
       break
     }
-    case 'meleeRoll':
+    case 'meleeRoll': {
+      const { strike } = state.melee!
       resolveStrike(next, command.faces)
+      // У засідці кілька стрільців можуть прикривати один прохід.
+      if (!next.melee && strike.reaction && strike.ranged && next.activeId === strike.targetId)
+        triggerWatch(next, next.units[strike.targetId])
       break
+    }
   }
   return { ok: true, state: settle(next) }
 }

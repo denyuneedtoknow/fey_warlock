@@ -1,7 +1,8 @@
 import { onField } from '../contracts'
+import { relocate } from './sight'
 import type { Battle, BlastChoice, Cast, RollSpec, Shot } from '../contracts'
 import { distance, facingToward, pushPath, visible } from './hex'
-import { attackResult, resolveRoll, rollMode, validFaces } from './dice'
+import { attackDice, attackResult, resolveRoll, validFaces } from './dice'
 
 export function blastInfo(state: Battle) {
   const { content, units, cast, activeId } = state
@@ -26,23 +27,15 @@ export function blastInfo(state: Battle) {
   const cells = content.cells,
     from = cells[actor.hex]
   const enemies = Object.values(units).filter((u) => u.side !== actor.side && onField(u))
-  const mode = rollMode(
-    false,
-    enemies.some((u) => distance(from, cells[u.hex]) === 1),
-  )
+  const threatened = enemies.some((u) => distance(from, cells[u.hex]) === 1)
   const proficiency = profile.proficiencyBonus
-  const attack: RollSpec = {
-    die: 20,
-    count: mode === 'normal' ? 1 : 2,
-    mode,
-    bonuses: [
-      { source: 'Харизма', value: spell.toHit - proficiency },
-      { source: 'Майстерність', value: proficiency },
-    ],
-  }
+  const bonuses = [
+    { source: 'Харизма', value: spell.toHit - proficiency },
+    { source: 'Майстерність', value: proficiency },
+  ]
   for (const id of gear) {
     const item = content.items[id]
-    if (item.spellAttackBonus) attack.bonuses.push({ source: item.name, value: item.spellAttackBonus })
+    if (item.spellAttackBonus) bonuses.push({ source: item.name, value: item.spellAttackBonus })
   }
   for (const enemy of enemies) {
     const targetId = enemy.instanceId,
@@ -66,7 +59,8 @@ export function blastInfo(state: Battle) {
       distance: length,
       direction: axis,
       sector,
-      attack,
+      targetProne: enemy.prone,
+      attack: { ...attackDice(actor, enemy, length, threatened), bonuses },
       damage,
       pushDc: profile.spellcasting.saveDc,
       push: pushPath(state, enemy, axis, limit),
@@ -178,13 +172,13 @@ export function applyBlast(state: Battle, choice: BlastChoice): Battle {
   if (choice.step === 'push' && choice.accept) {
     const roll = resolveRoll(pushSaveSpec(state, shot), choice.faces)
     const save = { targetId: shot.targetId, dc: shot.pushDc, passed: roll.total >= shot.pushDc }
-    const units = save.passed
-      ? state.units
-      : { ...state.units, [shot.targetId]: { ...target, hex: shot.push.at(-1)! } }
-    return finishBeam(
-      { ...state, units, lastRoll: { ...roll, save } },
-      { ...cast, pushesLeft: cast.pushesLeft - 1 },
-    )
+    const next = { ...state, lastRoll: { ...roll, save } }
+    if (!save.passed) {
+      const pushed = { ...target }
+      next.units = { ...state.units, [shot.targetId]: pushed }
+      for (const hex of shot.push) relocate(next, pushed, hex)
+    }
+    return finishBeam(next, { ...cast, pushesLeft: cast.pushesLeft - 1 })
   }
   return finishBeam(state, cast)
 }

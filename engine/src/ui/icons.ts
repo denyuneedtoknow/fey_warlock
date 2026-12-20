@@ -1,4 +1,15 @@
 const paths = {
+  save: '<path d="M4 3h12l5 5v13H3V3zM7 3v6h9V3M7 21v-8h10v8"/>',
+  map: '<path d="M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6-14v17"/>',
+  file: '<path d="M5 2h9l5 5v15H5zM14 2v6h5M9 15h6m-3-3v6"/>',
+  open: '<path d="M3 19V5h7l2 3h8v3M3 19l3-8h16l-3 8z"/>',
+  download: '<path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/>',
+  undo: '<path d="M9 5 3 11l6 6M4 11h10q7 0 7 8"/>',
+  redo: '<path d="m15 5 6 6-6 6m5-6H10q-7 0-7 8"/>',
+  play: '<path d="M6 4v16l13-8Z" fill="currentColor"/>',
+  select: '<path d="M4 3l16 8-7 2-3 7z"/>',
+  erase: '<path d="M3 14 14 3l7 7-10 10H9zM8 9l8 8M9 20h12"/>',
+  edit: '<path d="m4 16 13-13 4 4-13 13-5 1zM14 6l4 4"/>',
   dice: '<path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M8 14v1m8 1v1m1-5v1M12 6v1"/>',
   blast:
     '<path d="m4 20 9-9m-3-3L2 16m6 6 8-8m0-12 1.6 4.4L22 8l-4.4 1.6L16 14l-1.6-4.4L10 8l4.4-1.6z"/>',

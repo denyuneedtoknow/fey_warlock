@@ -1,6 +1,8 @@
 import { expect, test, vi } from 'vitest'
 import { session } from '../../src/app'
 import { loadContent } from '../../src/content'
+import { createBattle } from '../../src/core'
+import { strikeInfo } from '../../src/core/melee'
 import type { Content, Die } from '../../src/contracts'
 
 const dog = 'shyp_1',
@@ -46,11 +48,54 @@ test.each([
   expect(game.view.melee?.step).toBe('push')
   game.meleeRoll()
   expect(unit(thug)).toMatchObject({ hex, reactionAvailable: true })
+  expect(unit(thug).prone).toBeFalsy()
   expect(unit(dog)).toMatchObject({ movementFt: 40, actionAvailable: false, reactionAvailable: true })
   expect(game.view.melee).toBeUndefined()
   expect(game.meleeRoll()).toBeTruthy()
   expect(game.disengage()).toBeTruthy()
   expect(roll.mock.calls.slice(5)).toEqual([[20], [6], [100]])
+})
+
+test.each([true, false])('критичний Укус збиває з ніг без d100, шлях перекрито — %s', (blocked) => {
+  const { game, unit, roll } = fight([...shypFirst, 20, 2, 3, 1], (data) => {
+    if (blocked) data.spawns[3].hex = 'E6'
+  })
+  game.bite(thug)
+  expect(game.view.melee?.spec.count).toBe(2)
+  game.meleeRoll()
+  expect(game.view.melee).toBeUndefined()
+  expect(game.view.events[0]).toMatchObject({ kind: 'strike', knockedDown: true })
+  expect(unit(thug)).toMatchObject({ hp: 12, hex: 'D6', prone: true })
+  expect(roll.mock.calls.slice(5)).toEqual([[20], [6], [6]])
+  game.endTurn()
+  expect(game.view.events[0]).toMatchObject({ kind: 'stand', actorId: thug, costFt: 15 })
+  expect(unit(thug)).toMatchObject({ prone: false, movementFt: 15, actionAvailable: false })
+  expect(game.view.events[1]).toMatchObject({ kind: 'strike', roll: { mode: 'normal' } })
+})
+
+test('лежачий Головоріз реагує з перешкодою, промінь враховує відстань до кожної цілі', () => {
+  const { game, move } = fight([15, 20, 10, 1, 1, 20, 1, 1, 20, 1])
+  game.bite(thug)
+  game.meleeRoll()
+  move('B6')
+  expect(game.view.events[0]).toMatchObject({
+    kind: 'strike', roll: { mode: 'disadvantage', hit: 'miss', kept: 1 },
+  })
+  game.endTurn()
+  const shots = game.view.blast!.shots
+  expect(shots.get(thug)?.attack.mode).toBe('disadvantage')
+  expect(shots.get('fighter_1')?.attack.mode).toBe('normal')
+  move('C6')
+  expect(game.view.blast!.shots.get(thug)?.attack.mode).toBe('normal')
+})
+
+test('лежача ціль дає перевагу Укусу й удару кинджалом на сусідніх гексах', () => {
+  const data = loadContent()
+  data.spawns[2].hex = 'C5'
+  const state = createBattle(data, shypFirst)
+  state.units[thug].prone = true
+  expect(strikeInfo(state, dog, thug, false)?.attack).toMatchObject({ count: 2, mode: 'advantage' })
+  expect(strikeInfo(state, hero, thug, true)?.attack).toMatchObject({ count: 2, mode: 'advantage' })
 })
 
 test('критичний Укус у спину подвоює тільки кубики, смертельний не відкидає', () => {
@@ -64,6 +109,8 @@ test('критичний Укус у спину подвоює тільки ку
   game.meleeRoll()
   expect(game.view.lastRoll?.total).toBe(15)
   expect(unit(thug)).toMatchObject({ hp: 0, hex: 'D6' })
+  expect(unit(thug).prone).toBeFalsy()
+  expect(game.view.events[0]).toMatchObject({ knockedDown: false })
   expect(game.view.victory).toBe(true)
   expect(game.view.active).toBeUndefined()
   expect(roll.mock.calls.slice(3)).toEqual([[20], [6], [6]])

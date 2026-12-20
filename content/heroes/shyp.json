@@ -35,7 +35,8 @@
       "damage": "1d6+1",
       "damageType": "piercing",
       "pushHexes": 2,
-      "pushChance": 0.33
+      "pushChance": 0.33,
+      "knockdownOnCritical": true
     },
     "distract": {
       "name": "Відволікти",

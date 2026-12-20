@@ -173,14 +173,22 @@ h1 {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 8px;
+  padding: 3px 7px 3px 3px;
   background: #162227;
   border: 1px solid var(--line);
-  border-radius: 5px;
+  border-radius: 7px;
   color: var(--ink);
   font: 14px var(--mono);
 }
+.turn img,
+.rolls img {
+  width: 36px;
+  height: 36px;
+  border-radius: 4px;
+}
 .turn b {
+  min-width: 2ch;
+  text-align: center;
   color: var(--mint);
 }
 .turn.enemies b {
@@ -189,6 +197,7 @@ h1 {
 .turn[aria-current='true'] {
   background: #362f22;
   border-color: var(--gold);
+  box-shadow: 0 0 0 1px var(--gold), 0 0 12px #e1c28524;
 }
 .turn[aria-current='true'] b,
 .rolls [aria-current='true'] {
@@ -198,12 +207,19 @@ h1 {
   padding-left: 24px;
 }
 .rolls li {
-  padding: 9px 0;
+  padding: 6px 0;
   line-height: 1.5;
   border-bottom: 1px solid var(--line);
 }
+.rolls li > span {
+  display: inline-grid;
+  width: 100%;
+  vertical-align: middle;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  column-gap: 10px;
+}
 .rolls b {
-  float: right;
   white-space: nowrap;
   font: 14px var(--mono);
 }
@@ -434,8 +450,10 @@ h2 {
 .active .portrait {
   border-color: var(--gold);
 }
-.portrait img {
+img.pixel {
   image-rendering: pixelated;
+}
+.portrait img {
   width: 100%;
   height: 100%;
   display: block;
@@ -764,10 +782,11 @@ p + p,
   .rolls {
     font-size: 14px;
   }
-  .rolls b {
-    display: block;
-    float: none;
-    margin-top: 4px;
+  .rolls li > span {
+    grid-template-columns: auto 1fr;
+  }
+  .rolls img {
+    grid-row: span 2;
   }
   .phase {
     width: 100%;
@@ -782,12 +801,16 @@ p + p,
     font-size: 12px;
   }
   #turns {
-    gap: 3px;
-    flex-wrap: wrap;
+    gap: 4px;
   }
   .turn {
-    gap: 3px;
-    padding: 5px;
+    flex-direction: column;
+    gap: 2px;
+    padding: 2px;
+  }
+  .turn img {
+    width: 32px;
+    height: 32px;
   }
   #end {
     width: 100%;
@@ -1157,3 +1180,32 @@ dialog:has(.journal) {
     flex-basis: 100%;
   }
 }
+
+nav a, .initiative-content > a, button[data-click="editor"] {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--soft);
+  font-size: 14px;
+  text-decoration: none;
+  font-weight: 600;
+}
+nav a:hover, .initiative-content > a:hover, button[data-click="editor"]:hover {
+  color: var(--gold);
+}
+dialog button[data-click="editor"], .initiative-content > a {
+  margin-top: 18px;
+}
+.phase, #turns {
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+@media (max-width: 625px) {
+  nav a span { display: none }
+  nav a { min-height: 40px }
+  nav { gap: 10px }
+}
+
+.actions:has([data-click="randomBattle"]) { flex-wrap: wrap }
+.actions [data-click="randomBattle"] { color: var(--gold) }

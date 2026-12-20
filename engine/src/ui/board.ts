@@ -3,10 +3,9 @@ import { Scene, Game, Scale, CANVAS, Geom, type GameObjects, type Input } from '
 import type { Participant, View } from '../app'
 import type { Hex } from '../contracts'
 import { BoardEvents, CombatEffects, healthBar } from './effects'
-import { center, paintTerrain, vertices } from './terrain'
+import { paintedPortraits } from './portraits'
+import { boardWidth as W, boardHeight as H, center, paintTerrain, vertices } from './terrain'
 
-const W = 926,
-  H = 562
 const resolution = 2
 
 type InputHandlers = {
@@ -42,7 +41,33 @@ export class Alley extends Scene {
     this.positions = new Map(initial.cells.map((cell) => [cell.hex, center(cell)]))
   }
 
+  preload() {
+    for (const [id, { src }] of paintedPortraits) this.load.image('portrait:' + id, src)
+  }
+
+  private createPortraitTokens() {
+    const size = 46 * resolution
+    for (const [id, { zoom, anchorX, anchorY }] of paintedPortraits) {
+      const key = 'portrait:' + id
+      if (!this.textures.exists(key)) continue
+      const image = this.textures.get(key).getSourceImage()
+      if (!(image instanceof HTMLImageElement)) continue
+      const texture = this.textures.createCanvas('token:' + id, size, size)!
+      const ctx = texture.context
+      ctx.save()
+      ctx.beginPath()
+      ctx.arc(size / 2, size / 2, size / 2, 0, 2 * Math.PI)
+      ctx.clip()
+      ctx.imageSmoothingQuality = 'high'
+      const extra = size * (zoom - 1)
+      ctx.drawImage(image, -extra * anchorX, -extra * anchorY, size * zoom, size * zoom)
+      ctx.restore()
+      texture.refresh()
+    }
+  }
+
   create() {
+    this.createPortraitTokens()
     const terrain = this.textures.createCanvas('street', W * resolution, H * resolution)!
     terrain.context.scale(resolution, resolution)
     paintTerrain(terrain.context, this.view.cells)
@@ -98,16 +123,19 @@ export class Alley extends Scene {
       .fillStyle(color)
       .fillTriangle(26, -8, 36, 0, 26, 8)
       .setAngle(unit.facing * 60)
-    const glyph = this.add
-      .text(0, -1, unit.profile.symbol, {
-        fontFamily: 'IBM Plex Mono,monospace',
-        fontSize: '30px',
-        fontStyle: 'bold',
-        color: '#' + color.toString(16),
-        resolution,
-      })
-      .setOrigin(0.5)
-    token.add([g, arrow, glyph])
+    const key = 'token:' + unit.profileId
+    const face = this.textures.exists(key)
+      ? this.add.image(0, 0, key).setScale(1 / resolution)
+      : this.add
+          .text(0, -1, unit.profile.symbol, {
+            fontFamily: 'IBM Plex Mono,monospace',
+            fontSize: '30px',
+            fontStyle: 'bold',
+            color: '#' + color.toString(16),
+            resolution,
+          })
+          .setOrigin(0.5)
+    token.add([g, arrow, face])
     if (unit.side === 'heroes') {
       const bar = this.add.graphics()
       this.bars.set(unit.instanceId, bar)

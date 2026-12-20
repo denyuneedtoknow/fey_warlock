@@ -32,8 +32,11 @@ export function advance(state: Battle): Battle {
     const unit = units[actorId]
     if (!onField(unit)) continue
 
+    const turnNumber = (unit.turnNumber ?? 0) + 1
     units[actorId] = {
       ...unit,
+      turnNumber,
+      dashed: false,
       movementFt: content.profiles[unit.profileId].speedFt,
       actionAvailable: true,
       bonusActionAvailable: true,
@@ -47,7 +50,8 @@ export function advance(state: Battle): Battle {
       units[actorId].provokedBy = undefined
       continue
     }
-    return { ...state, round, activeId: actorId, skipped, units, events }
+    const pendingOrder = unit.orders?.find(order => order.turn === turnNumber)
+    return { ...state, round, activeId: actorId, skipped, units, events, pendingOrder }
   }
   return { ...state, round, activeId: null, skipped }
 }

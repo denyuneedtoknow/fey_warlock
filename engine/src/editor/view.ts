@@ -1,0 +1,135 @@
+import { sources, type Placement } from '../content'
+import type { Cell, Content } from '../contracts'
+import crest from '../ui/crest.svg'
+import { icon } from '../ui/icons'
+import { escape, facing } from '../ui/panels'
+import { paintedPortraits } from '../ui/portraits'
+import { boardWidth, boardHeight, radius, center, paintTerrain, terrainName } from '../ui/terrain'
+import type { Layer, TileBrush } from './model'
+
+const action = (id: string, image: Parameters<typeof icon>[0], label: string) =>
+  `<button data-action="${id}" title="${label}" aria-label="${label}">${icon(image)}<span>${label}</span></button>`
+
+export function isTileBrush(id: string): id is TileBrush {
+  return id === 'litHouse' || Object.hasOwn(terrainName, id)
+}
+
+export function tileLabel(cell: Cell) {
+  return cell.lamp ? 'Будинок з ліхтарем' : terrainName[cell.terrain]
+}
+
+export function layout(content: Content) {
+  const brushes: TileBrush[] = ['.', '#', 'litHouse', 'W', 'B', 'T']
+  const tools = brushes.map((id) => {
+    const name = id === 'litHouse' ? 'З ліхтарем' : terrainName[id]
+    const title = id === 'litHouse' ? 'Будинок з ліхтарем' : id === '#' ? 'Будинок без ліхтаря' : name
+    return `<button data-tool="${id}" title="${title}" aria-label="${title}"><canvas width="120" height="136" aria-hidden="true"></canvas>${name}</button>`
+  })
+  const units = (profiles: object) =>
+    Object.keys(profiles)
+      .map(
+        (id) =>
+          `<button data-tool="${id}"><img draggable="false" alt="" src="${paintedPortraits.get(id)!.src}"/>
+      ${escape(content.profiles[id].name)}<small></small></button>`,
+      )
+      .join('')
+  const cells = Object.values(content.cells).map((cell) => {
+    const { x, y } = center(cell)
+    return `<button data-hex="${cell.hex}" style="left:${(x / boardWidth) * 100}%;top:${(y / boardHeight) * 100}%"></button>`
+  })
+  return `<header><div class="ed-wrap top">
+    <a href="./" class="brand" title="Перейти до гри"><img src="${crest}" alt="">Fey Warlock</a>
+    <span class="filigree"></span><div class="ed-files">
+    ${action('new', 'file', 'Нова')}${action('maps', 'book', 'Мої мапи')}${action('original', 'map', 'Засідка')}
+    ${action('import', 'open', 'Імпорт')}${action('export', 'download', 'Експорт JSON')}
+    <input type="file" accept=".json,application/json" hidden></div></div></header>
+    <main class="ed-wrap">
+    <div class="ed-heading"><div class="ed-name">
+      <h1 class="eyebrow">${icon('map')}Редактор мап</h1>
+      <label><input aria-label="Назва сутички" spellcheck="false">${icon('edit')}</label>
+    </div>
+    <div class="ed-actions">${action('undo', 'undo', 'Скасувати')}${action('redo', 'redo', 'Повторити')}
+      <button data-action="saveMap">${icon('save')}Зберегти мапу</button>
+      <button class="primary" data-action="play">${icon('play')}Тестувати бій</button>
+    </div></div>
+    <div class="ed-grid">
+      <section class="ed-palette"><h2>Інструменти</h2>
+        <button data-tool="select">${icon('select')}Вибір</button>
+        <button data-tool="erase">${icon('erase')}Гумка</button>
+        <h2>Місцевість</h2>${tools.join('')}
+      </section>
+      <section class="ed-arena">
+        <div class="ed-board" style="--hex-width:${(radius * Math.sqrt(3) * 100) / boardWidth}%;--hex-height:${(2 * radius * 100) / boardHeight}%" role="group" aria-label="Редагування поля">
+          <canvas width="${2 * boardWidth}" height="${2 * boardHeight}"></canvas>${cells.join('')}
+        </div>
+        <div class="ed-info"><strong></strong><span></span></div>
+      </section>
+      <section class="ed-palette ed-units">
+        <h2>Герої</h2>${units(sources.heroes)}
+        <h2>Вороги</h2>${units(sources.enemies)}
+        <p>Виберіть портрет і натисніть на вільний гекс. Ворогів можна додавати кілька разів.</p>
+      </section>
+      <section class="ed-orders" id="enemy-orders" tabindex="-1" aria-label="Накази ворогу" hidden></section>
+    </div>
+    <div class="ed-inspector"></div>
+    <div class="ed-status"><span>12 × 8 · 5 фт / гекс</span><span class="ed-count"></span>
+      <span role="status"></span></div>
+    </main>
+    <dialog class="ed-library" aria-labelledby="ed-library-title"></dialog>`
+}
+
+// Мініатюри інструментів використовують ті ж малюнки, що й поле.
+export function previews(root: HTMLElement) {
+  for (const canvas of root.querySelectorAll<HTMLCanvasElement>('[data-tool] canvas')) {
+    const brush = canvas.parentElement!.dataset.tool as TileBrush
+    const lamp = brush === 'litHouse'
+    const ctx = canvas.getContext('2d')!
+    ctx.scale(1.7, 1.7)
+    ctx.translate(-30, -30)
+    paintTerrain(ctx, [{ hex: 'A1', q: 0, r: 0, terrain: lamp ? '#' : brush, lamp }])
+  }
+}
+
+export function drawTerrain(canvas: HTMLCanvasElement, content: Content) {
+  const ctx = canvas.getContext('2d')!
+  ctx.setTransform(2, 0, 0, 2, 0, 0)
+  ctx.clearRect(0, 0, boardWidth, boardHeight)
+  paintTerrain(ctx, Object.values(content.cells))
+}
+
+export function token(unit: Placement) {
+  const { src, zoom, anchorX, anchorY } = paintedPortraits.get(unit.profileId)!
+  const tint = Object.hasOwn(sources.heroes, unit.profileId) ? 'var(--mint)' : '#ff8a79'
+  return `<i style="--tint:${tint};--turn:${unit.facing * 60}deg;width:${(48 / (radius * Math.sqrt(3))) * 100}%">
+    <b style="background:url('${src}') ${anchorX * 100}% ${anchorY * 100}% / ${zoom * 100}%"></b></i>`
+}
+
+const layers = { sight: 'Видимість', move: 'Рух', attack: 'Атака' }
+export function inspector(content: Content, unit: Placement, layer?: Layer, ordering = false) {
+  const { profileId: id, hex } = unit
+  const enemy = Object.hasOwn(sources.enemies, id)
+  const targets = content.spawns
+    .filter((p) => p.side === 'heroes')
+    .map(
+      (hero) =>
+        `<option value="${hero.instanceId}" ${hero.instanceId === unit.preferredTargetId ? 'selected' : ''}>
+    ${escape(content.profiles[hero.profileId].name)}</option>`,
+    )
+  return `<strong>${escape(content.profiles[id].name)} · ${hex}</strong>
+    <div role="group" aria-label="Напрям погляду">${facing
+      .map((arrow, i) => `<button data-facing="${i}" aria-pressed="${i === unit.facing}">${arrow}</button>`)
+      .join('')}</div>
+    <div role="group" aria-label="Показати зону">${Object.entries(layers)
+      .map(([key, label]) => `<button data-layer="${key}" aria-pressed="${key === layer}">${label}</button>`)
+      .join('')}</div>
+    ${
+      enemy
+        ? `${id === 'thug' ? '' : `<label>Ціль <select><option value="">Авто</option>${targets.join('')}</select></label>`}
+      <button data-action="orders" aria-controls="enemy-orders" aria-expanded="${ordering}">
+        ${icon('log')}${ordering ? 'Сховати накази' : 'Накази' + (unit.orders?.length ? ' · ' + unit.orders.length : '')}
+      </button>
+      <button data-action="remove">Видалити</button>`
+        : ''
+    }
+    ${action('clear', 'cross', 'Зняти вибір')}`
+}

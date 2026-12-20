@@ -1,0 +1,222 @@
+import { draftOrder, orderError, removeOrder, saveOrder } from '../../src/editor/orders'
+import { expect, test } from 'vitest'
+import { sources } from '../../src/content'
+import { History, newMap, openMap, overlay, paint, place, routeStep } from '../../src/editor/model'
+import { session } from '../../src/app'
+
+test('на старій мапі можна змінити ліхтар, зберігши решту будинків і скасувавши зміну', () => {
+  const { encounter, content } = openMap(sources.street_ambush)
+  const lit = (cells: typeof content.cells) =>
+    Object.values(cells)
+      .filter((c) => c.lamp)
+      .map((c) => c.hex)
+  expect(lit(content.cells)).toEqual(['B1', 'F1', 'J1', 'A2', 'K2', 'A7', 'L7', 'K8'])
+  const history = new History(encounter)
+  history.begin()
+  paint(history.current, 'B1', '#')
+  paint(history.current, 'C1', 'litHouse')
+  paint(history.current, 'C1', 'litHouse')
+  expect(history.commit()).toBe(true)
+  expect(history.current.map.rows).toEqual(sources.street_ambush.map.rows)
+  const saved = openMap(JSON.parse(JSON.stringify(history.current)))
+  expect(lit(saved.content.cells)).toEqual(['C1', 'F1', 'J1', 'A2', 'K2', 'A7', 'L7', 'K8'])
+  history.step(false)
+  expect(history.current).toEqual(sources.street_ambush)
+  history.step(true)
+  expect(history.current).toEqual(saved.encounter)
+})
+
+test('вибір пензля визначає ліхтар незалежно від гекса, заміна будинку видаляє ліхтар', () => {
+  const map = newMap()
+  place(map, 'K5', 'archer')
+  paint(map, 'B1', '#')
+  paint(map, 'A1', 'litHouse')
+  const { content } = openMap(map)
+  const cells = session(content, () => 10).view.cells
+  expect(cells.find((c) => c.hex === 'A1')).toMatchObject({ terrain: '#', lamp: true })
+  expect(cells.find((c) => c.hex === 'B1')?.lamp).toBeFalsy()
+  paint(map, 'A1', 'B')
+  expect(map.map.lamps).toEqual([])
+  paint(map, 'B1', 'litHouse')
+  paint(map, 'B1', '.')
+  expect(map.map.lamps).toEqual([])
+  expect(openMap(map).content.cells.B1.terrain).toBe('.')
+})
+
+test('імпорт відхиляє дубльовані ліхтарі й ліхтарі поза будинками', () => {
+  const map = newMap()
+  paint(map, 'A1', '#')
+  for (const lamps of [['A1', 'A1'], ['A2'], ['Z9']]) {
+    map.map.lamps = lamps
+    expect(() => openMap(map, true)).toThrow(/map\.lamps/)
+  }
+})
+
+test('локальна чернетка без ворогів зберігається, але ще не готова для бою', () => {
+  const map = newMap()
+  expect(openMap(map, true).encounter.map.rows).toEqual(Array(8).fill('............'))
+  expect(() => openMap(map)).toThrow()
+  place(map, 'K5', 'archer')
+  expect(openMap(map).content.id).toBe(map.id)
+})
+
+test('один мазок можна скасувати разом зі змінами маршрутів і повторити', () => {
+  const history = new History(openMap(sources.street_ambush).encounter)
+  history.begin()
+  for (const hex of ['F5', 'G5', 'H5', 'I5']) paint(history.current, hex, '#')
+  history.commit()
+  expect(history.current.map.rows[4]).toBe('.....###....')
+  expect(history.current.enemies[0].openingPath).toBeUndefined()
+  expect(history.current.enemies[1].openingPath).toBeDefined()
+  history.step(false)
+  expect(history.canUndo).toBe(false)
+  expect(history.current).toEqual(sources.street_ambush)
+  history.step(true)
+  expect(history.current.map.rows[4]).toBe('.....###....')
+  history.step(false)
+  history.begin()
+  paint(history.current, 'B5', 'W')
+  expect(history.commit()).toBe(false)
+  expect(history.canRedo).toBe(true)
+  history.begin()
+  paint(history.current, 'D6', 'B')
+  history.commit()
+  expect(history.canRedo).toBe(false)
+})
+
+test('герої пересуваються, копії ворогів отримують окремі ходи, бій ізольовано від мапи', () => {
+  const map = newMap()
+  place(map, 'A5', 'dionys')
+  expect(place(map, 'A5', 'archer')).toBeUndefined()
+  paint(map, 'G5', 'T')
+  expect(place(map, 'G5', 'thug')).toBeUndefined()
+  for (const hex of ['F3', 'F5', 'F7']) place(map, hex, 'thug')
+  for (const hex of ['K4', 'K6']) place(map, hex, 'archer')
+  const before = structuredClone(map)
+  const { content, encounter } = openMap(JSON.parse(JSON.stringify(map)))
+  expect(encounter).toEqual(before)
+  const app = session(content, (sides) => sides / 2, { waitForStart: true })
+  expect(new Set(app.view.order.map((u) => u.actorId)).size).toBe(7)
+  app.begin()
+  app.endTurn()
+  expect(map).toEqual(before)
+  expect(encounter).toEqual(before)
+  expect(sources.street_ambush.heroes[0].hex).toBe('B5')
+})
+
+test('маршрут у наказі перевіряє сусідство, перешкоди і швидкість', () => {
+  const map = newMap()
+  const unit = place(map, 'K5', 'archer')!
+  paint(map, 'K4', 'B')
+  const { content } = openMap(map)
+  const draft = draftOrder(unit)
+  draft.action = 'route'
+  const pick = (hex: string) => routeStep(content, unit, draft, hex)
+  expect(pick('I5')).toBeTruthy()
+  expect(pick('K4')).toBeTruthy()
+  for (const hex of ['J5', 'I5', 'H5', 'G5', 'F5', 'E5']) expect(pick(hex)).toBeUndefined()
+  expect(pick('D5')).toContain('руху')
+  pick('I5')
+  expect(draft.path).toEqual(['J5', 'I5'])
+  expect(unit.orders).toBeUndefined()
+  saveOrder(unit, draft)
+  expect(paint(map, 'J5', '#')).toContain('наказ')
+  expect(place(map, 'A2', unit.profileId, unit)).toBeUndefined()
+  const copy = openMap(JSON.parse(JSON.stringify(map)))
+  expect(copy.content.spawns[2].orders).toEqual([{ action: 'route', turn: 1, path: ['J5', 'I5'] }])
+  const edit = draftOrder(unit, unit.orders![0])
+  routeStep(content, unit, edit, 'K5')
+  expect(orderError(unit, edit)).toBeTruthy()
+  expect(unit.orders).toEqual(copy.content.spawns[2].orders)
+})
+
+test.each([
+  { turn: 1, action: 'route', path: [] },
+  { turn: 1, action: 'route', path: ['A3'] },
+  { turn: 2, action: 'route', path: ['E5', 'H4'] },
+  { turn: 2, action: 'route', path: ['F5', 'E5', 'F5'] },
+  { turn: 2, action: 'route', path: ['F4', 'F5'] },
+  { turn: 2, action: 'route', path: ['F5'], hex: 'F5' },
+  { turn: 2, action: 'route', path: ['K5', 'J5', 'I5', 'H5', 'G5', 'F5', 'E5'] },
+  { turn: 2, action: 'move', hex: 'F5', path: ['F5'] },
+])('не імпортує некоректний маршрут %j', (order) => {
+  const map = newMap()
+  paint(map, 'F4', 'B')
+  Object.assign(place(map, 'H5', 'archer')!, { orders: [order] })
+  expect(() => openMap(map)).toThrow()
+})
+
+test('видимість, звичайний рух і дальність пострілу перевіряються окремо', () => {
+  const map = newMap()
+  place(map, 'L5', 'archer')
+  const hero = map.heroes[0]
+  const { content } = openMap(map)
+  expect(overlay(content, hero, 'sight').has('L5')).toBe(true)
+  expect(overlay(content, hero, 'attack').has('L5')).toBe(false)
+  expect(overlay(content, hero, 'attack').has('J5')).toBe(true)
+  expect(overlay(content, hero, 'move').has('J5')).toBe(false)
+  paint(map, 'D5', '#')
+  for (const layer of ['attack', 'sight'] as const)
+    expect(overlay(openMap(map).content, hero, layer).has('J5')).toBe(false)
+})
+
+test('пошкоджені та несумісні мапи відхиляються', () => {
+  for (const edit of [
+    (m: ReturnType<typeof newMap>) => m.map.rows.pop(),
+    (m: ReturnType<typeof newMap>) => m.heroes.pop(),
+    (m: ReturnType<typeof newMap>) => {
+      m.enemies[0].hex = 'B5'
+    },
+    (m: ReturnType<typeof newMap>) => {
+      m.enemies[0].profileId = 'unknown'
+    },
+    (m: ReturnType<typeof newMap>) => {
+      m.enemies[0].preferredTargetId = 'other'
+    },
+  ]) {
+    const map = newMap()
+    place(map, 'F5', 'thug')
+    edit(map)
+    expect(() => openMap(map)).toThrow()
+  }
+})
+
+test('накази окремих ворогів зберігаються в JSON та історії, ціль захищена від забудови', () => {
+  const history = new History(newMap())
+  const unit = place(history.current, 'H5', 'archer')!
+  const other = place(history.current, 'I5', 'archer')!
+  saveOrder(unit, { turn: 2, action: 'move', hex: 'G7' })
+  saveOrder(unit, { turn: 1, action: 'wait' })
+  expect(draftOrder(unit).turn).toBe(3)
+  expect(orderError(unit, { turn: 1, action: 'watch', hex: 'F5' })).toBeTruthy()
+  expect(paint(history.current, 'G7', '#')).toBeTruthy()
+  expect(other.orders).toBeUndefined()
+  history.begin()
+  saveOrder(unit, { original: 1, turn: 1, action: 'watch', hex: 'F5' })
+  history.commit()
+  const { content } = openMap(JSON.parse(JSON.stringify(history.current)))
+  expect(content.spawns[2].orders).toEqual([
+    { turn: 1, action: 'watch', hex: 'F5' },
+    { turn: 2, action: 'move', hex: 'G7' },
+  ])
+  history.step(false)
+  expect(history.current.enemies[0].orders?.[0].action).toBe('wait')
+  removeOrder(history.current.enemies[0], 1)
+  expect(history.current.enemies[0].orders).toHaveLength(1)
+})
+
+test.each([
+  [{ turn: 0, action: 'wait' }],
+  [{ turn: 1, action: 'move' }],
+  [{ turn: 1, action: 'move', hex: 'J9' }],
+  [{ turn: 1, action: 'watch', hex: 'F5' }],
+  [{ turn: 1, action: 'wait', hex: 'F5' }],
+  [
+    { turn: 1, action: 'wait' },
+    { turn: 1, action: 'move', hex: 'G2' },
+  ],
+])('перевірка імпорту відхиляє хибні накази %j', (...orders) => {
+  const map = newMap()
+  Object.assign(place(map, 'B4', 'thug')!, { orders })
+  expect(() => openMap(map)).toThrow()
+})

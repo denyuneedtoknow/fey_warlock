@@ -9,6 +9,7 @@ export const terrainName: Record<Terrain, string> = {
   T: 'Тюки',
 }
 
+export const boardWidth = 926, boardHeight = 562
 export const radius = 40
 const spacing = Math.sqrt(3) * radius
 export function center({ q, r }: Cell) {
@@ -36,7 +37,7 @@ function path(ctx: Brush, points: { x: number; y: number }[], color: string, str
   }
 }
 
-function masonry(ctx: Brush, lamp: boolean) {
+function masonry(ctx: Brush, lamp: 'left' | 'right' | undefined) {
   const slab = (coords: number[], color: string) =>
     path(
       ctx,
@@ -70,17 +71,23 @@ function masonry(ctx: Brush, lamp: boolean) {
     ctx.stroke()
   }
   if (lamp) {
-    const glow = ctx.createRadialGradient(-12, 10, 1, -12, 10, 46)
+    ctx.save()
+    if (lamp === 'right') ctx.scale(-1, 1)
+    ctx.translate(-12, 14.5)
+    const glow = ctx.createRadialGradient(0, 0, 1, 0, 0, 46)
     glow.addColorStop(0, '#ffb43ac2')
     glow.addColorStop(1, '#ff7b1300')
     ctx.fillStyle = glow
-    ctx.fillRect(-59, -37, 94, 94)
+    ctx.fillRect(-46, -46, 92, 92)
+    // Горизонтальні ребра йдуть уздовж кладки, стійки лишаються вертикальними.
+    ctx.transform(1, 8 / 15, 0, 1, 0, 0)
     ctx.fillStyle = '#643415'
-    ctx.fillRect(-18, 1, 12, 16)
+    ctx.fillRect(-5, -5, 10, 10)
     ctx.fillStyle = '#f89e41'
-    ctx.fillRect(-16, 3, 8, 11)
+    ctx.fillRect(-3.5, -3.5, 7, 7)
     ctx.fillStyle = '#ffed99'
-    ctx.fillRect(-15, 4, 5, 8)
+    ctx.fillRect(-2.5, -2.5, 4, 5)
+    ctx.restore()
   }
 }
 
@@ -136,6 +143,14 @@ function cargo(ctx: Brush, kind: Terrain) {
   }
 }
 
+export function decorations(index: number, lit = false) {
+  const grass = index % 7 === 0 || index % 11 === 0
+    ? { x: index % 2 === 0 ? -17 : 15, y: index % 3 ? 19 : -13 }
+    : undefined
+  const lamp = !lit ? undefined : grass && grass.x < 0 ? 'right' : 'left'
+  return { grass, lamp } as const
+}
+
 // Нерухома місцевість малюється один раз у текстуру Phaser.
 export function paintTerrain(ctx: Brush, cells: Cell[]) {
   ctx.textAlign = 'center'
@@ -173,14 +188,15 @@ export function paintTerrain(ctx: Brush, cells: Cell[]) {
     const { x, y } = center(cell)
     ctx.save()
     ctx.translate(x, y)
-    if (cell.terrain === '#') masonry(ctx, [1, 5, 9, 12, 22, 72, 83, 94].includes(i))
+    const { grass, lamp } = decorations(i, cell.lamp)
+    if (cell.terrain === '#') masonry(ctx, lamp)
     else if (cell.terrain !== '.') cargo(ctx, cell.terrain)
     else {
       ctx.fillStyle = '#88989b85'
       ctx.fillRect(-1.5, -1.5, 3, 3)
     }
-    if (i % 7 === 0 || i % 11 === 0) {
-      ctx.translate(i % 2 === 0 ? -17 : 15, i % 3 ? 19 : -13)
+    if (grass) {
+      ctx.translate(grass.x, grass.y)
       for (let n = 0; n < 6; n++) {
         ctx.fillStyle = n % 2 ? '#536f55' : '#344f43'
         ctx.fillRect(-7 + n * 3, (-n % 3) * 3, 3, 4 + (n % 3) * 3)

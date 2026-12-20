@@ -17,6 +17,12 @@
       "properties": {
         "layout": { "const": "odd_r" },
         "hexSizeFt": { "const": 5 },
+        "lamps": {
+          "description": "Гекси будинків із ліхтарем. Порожній список вимикає всі ліхтарі. Без поля діють позиції старих мап.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/hex" }
+        },
         "rows": {
           "description": "Згори донизу. Крапка — бруківка, # — будинок, W — віз, B — бочки, T — тюки.",
           "type": "array",
@@ -41,6 +47,31 @@
         "$ref": "#/$defs/spawn",
         "properties": {
           "preferredTargetId": { "$ref": "#/$defs/id" },
+          "orders": {
+            "description": "Один наказ на початок вказаного власного ходу ворога.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["turn", "action"],
+              "additionalProperties": false,
+              "properties": {
+                "turn": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+                "action": { "enum": ["wait", "move", "watch", "route"] },
+                "hex": { "$ref": "#/$defs/hex" },
+                "path": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": { "$ref": "#/$defs/hex" }
+                }
+              },
+              "oneOf": [
+                { "properties": { "action": { "const": "wait" }, "hex": false, "path": false } },
+                { "properties": { "action": { "enum": ["move", "watch"] }, "hex": true, "path": false }, "required": ["hex"] },
+                { "properties": { "action": { "const": "route" }, "hex": false, "path": true }, "required": ["path"] }
+              ]
+            }
+          },
           "openingPath": {
             "description": "Перевага за рівної вартості дозволених маршрутів першої активації. Стартовий гекс пропущено.",
             "type": "array",

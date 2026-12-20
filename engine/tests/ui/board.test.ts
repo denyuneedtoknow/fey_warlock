@@ -2,7 +2,8 @@ import { test, expect, vi } from 'vitest'
 import { Alley } from '../../src/ui/board'
 import { session } from '../../src/app'
 import { loadContent } from '../../src/content'
-import { center } from '../../src/ui/terrain'
+import { center, decorations } from '../../src/ui/terrain'
+import { paintedPortraits } from '../../src/ui/portraits'
 
 vi.mock('phaser', () => ({
   Scene: class {},
@@ -15,6 +16,16 @@ vi.mock('phaser', () => ({
     },
   },
 }))
+
+test('ліхтар автоматично займає протилежний від трави бік на всьому полі', () => {
+  for (let i = 0; i < 96; i++) {
+    const { grass, lamp } = decorations(i, true)
+    expect(lamp).toBe(grass && grass.x < 0 ? 'right' : 'left')
+    expect(decorations(i, false)).toEqual({ grass, lamp: undefined })
+  }
+  expect(decorations(14, true)).toMatchObject({ grass: { x: -17 }, lamp: 'right' })
+  expect(decorations(7, true)).toMatchObject({ grass: { x: 15 }, lamp: 'left' })
+})
 
 function graphics() {
   return {
@@ -46,13 +57,20 @@ test('сцена показує доступні цілі, два місця п�
     setPosition: vi.fn(),
     destroy: vi.fn(),
   }))
+  const image = vi.fn(() => ({ setScale: vi.fn().mockReturnThis() }))
+  const text = vi.fn(() => ({ setOrigin: vi.fn().mockReturnThis() }))
   Object.assign(scene, {
     overlay,
     track,
     steps: { setVisible: vi.fn() },
-    add: { graphics, container, text: () => ({ setOrigin: vi.fn() }) },
+    textures: { exists: (key: string) => paintedPortraits.has(key.replace(/^token:/, '')) },
+    add: { graphics, container, text, image },
   })
   scene.draw(game.view, undefined, true)
+  expect(image).toHaveBeenCalledTimes(5)
+  for (const unit of game.view.participants)
+    expect(image).toHaveBeenCalledWith(0, 0, 'token:' + unit.profileId)
+  expect(text).not.toHaveBeenCalled()
   expect(overlay.fillPoints).toHaveBeenCalledTimes(2)
   expect(container).toHaveBeenCalledTimes(5)
   // Друга група графіки в контейнері — персональна шкала HP героя.

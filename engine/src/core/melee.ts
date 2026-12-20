@@ -8,8 +8,9 @@ import {
   type Unit,
   type Weapon,
 } from '../contracts'
-import { attackResult, resolveRoll } from './dice'
+import { attackDice, attackResult, resolveRoll } from './dice'
 import { canSee } from './navigation'
+import { relocate } from './sight'
 import { cancelWatch, rangedWeapon, threatened } from './archer'
 import { direction, distance, facingToward, neighbors, pushPath } from './hex'
 
@@ -65,9 +66,7 @@ export function strikeInfo(
     item?.name ??
     'Ближня атака'
   const attack: RollSpec = {
-    die: 20,
-    count: penalty ? 2 : 1,
-    mode: penalty ? 'disadvantage' : 'normal',
+    ...attackDice(actor, target, steps, penalty),
     bonuses: [
       { source: name, value: weapon.toHit - profile.proficiencyBonus },
       { source: 'Майстерність', value: profile.proficiencyBonus },
@@ -104,6 +103,7 @@ export function strikeInfo(
     sneak: sneak ? (followUp ? 2 : 1) : undefined,
     push: bite ? pushPath(state, target, axis, bite.pushHexes) : [],
     chance: Math.round((bite?.pushChance ?? 0) * 100),
+    knockdownOnCritical: bite?.knockdownOnCritical,
   }
 }
 
@@ -170,7 +170,7 @@ function rescue(state: Battle, target: Unit) {
         (cell) => cell.terrain === '.' && !units.some((u) => onField(u) && u.hex === cell.hex),
       )
       if (!next) continue
-      dog.hex = next.hex
+      relocate(state, dog, next.hex)
     }
     target.hp = ability.restoreHp
     dog.rescuesUsed = (dog.rescuesUsed ?? 0) + 1
@@ -192,31 +192,35 @@ export function resolveStrike(state: Battle, faces: number[]) {
   const roll = resolveRoll(spec, faces)
   state.melee = undefined
   let pushedTo: string | undefined
+  let knockedDown = false
   if (step === 'attack') {
     const hit = attackResult(roll, state.content.profiles[target.profileId].ac)
     state.lastRoll = { ...roll, hit }
     if (hit !== 'miss') {
       const spec = hit === 'critical' ? { ...damage, count: damage.count * 2 } : damage
-      state.melee = { strike, step: 'damage', spec }
+      state.melee = { strike, step: 'damage', spec, critical: hit === 'critical' }
     }
   } else if (step === 'damage') {
     state.lastRoll = roll
     target.hp = Math.max(0, target.hp - roll.total)
-    if (target.hp && strike.push.length) {
+    if (target.hp && melee.critical && strike.knockdownOnCritical) {
+      knockedDown = !target.prone
+      target.prone = true
+    } else if (target.hp && strike.push.length) {
       state.melee = { strike, step: 'push', spec: { die: 100, count: 1, mode: 'normal', bonuses: [] } }
     }
   } else {
     state.lastRoll = roll
     if (roll.total <= strike.chance) {
       pushedTo = strike.push.at(-1)!
-      target.hex = pushedTo
+      for (const hex of strike.push) relocate(state, target, hex)
       if (strike.reaction) {
         state.travel = undefined
         if (target.profileId === 'archer') state.enemyTarget = undefined
       }
     }
   }
-  state.events.push({ kind: 'strike', melee, roll: state.lastRoll, hp: target.hp, pushedTo })
+  state.events.push({ kind: 'strike', melee, roll: state.lastRoll, hp: target.hp, pushedTo, knockedDown })
   if (strike.sneak === 1 && !state.melee && onField(target)) {
     const second = strikeInfo(state, strike.attackerId, targetId, false, {
       followUp: step === 'attack' ? 'miss' : 'hit',

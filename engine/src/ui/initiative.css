@@ -292,3 +292,36 @@ dialog.initiative-screen::backdrop {
     margin-block: 14px;
   }
 }
+
+.lineups:has(.contestant:nth-child(4)) {
+  flex-direction: column;
+  gap: 22px;
+  margin-block: 12px 20px;
+}
+.lineups:has(.contestant:nth-child(4)) .lineup {
+  flex: auto;
+}
+.lineups:has(.contestant:nth-child(4)) .contestants {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  row-gap: 16px;
+}
+.lineups:has(.contestant:nth-child(4)) .contestant {
+  width: clamp(124px, 18vw, 190px);
+  gap: 6px;
+}
+.lineups:has(.contestant:nth-child(4)) .portrait { max-width: 80px }
+.lineups:has(.contestant:nth-child(4)) .initiative-die { width: 48px }
+
+/* У тестовій сутичці обидва загони можуть займати окремі ряди. */
+.initiative-content:has(.contestant:nth-child(4)) {
+  padding-block: 14px;
+}
+.initiative-content:has(.contestant:nth-child(4)) .initiative-crest,
+.initiative-content:has(.contestant:nth-child(4)) .initiative-heading p {
+  display: none;
+}
+.initiative-content:has(.contestant:nth-child(4)) h2 { font-size: 38px }
+.lineups:has(.contestant:nth-child(4)) h3 { margin-bottom: 10px }
+.encounter-name, .title h1 { overflow-wrap: anywhere }

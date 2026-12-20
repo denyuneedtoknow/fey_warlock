@@ -6,6 +6,7 @@ export interface Cell {
   q: number
   r: number
   terrain: Terrain
+  lamp?: boolean
 }
 export interface BlastAction {
   name: string
@@ -42,7 +43,7 @@ export interface Profile {
   actions?: Record<string, { name: string }> & {
     eldritch_blast?: BlastAction
     misty_step?: { name: string; rangeFt: number; usesPerEncounter: number; requiresItem?: string }
-    bite?: Weapon & { name: string; pushChance: number; pushHexes: number }
+    bite?: Weapon & { name: string; pushChance: number; pushHexes: number; knockdownOnCritical?: boolean }
     distract?: { name: string; rangeFt: number; requiresItem?: string }
   }
   itemActions?: Record<string, { name: string }> & { dagger_opportunity?: Weapon & { name: string } }
@@ -77,7 +78,13 @@ export interface Profile {
     ability: string
   }
 }
+export type EnemyOrder =
+  | { turn: number; action: 'wait' }
+  | { turn: number; action: 'route'; path: Hex[] }
+  | { turn: number; action: 'move' | 'watch'; hex: Hex }
+
 export interface Spawn {
+  orders?: EnemyOrder[]
   preferredTargetId?: string
   openingPath?: Hex[]
   instanceId: string
@@ -116,8 +123,12 @@ export interface Unit extends Spawn {
   provokedBy?: string
   rescuesUsed?: number
   rageTurns?: number
+  prone?: boolean
   escaped?: boolean
-  watch?: { targetId: string; hex: Hex }
+  // Без targetId Стрілець стежить за самим гексом до своєї наступної активації.
+  watch?: { targetId?: string; hex: Hex }
+  turnNumber?: number
+  dashed?: boolean
   retreatRolled?: boolean
   lastSeen?: Record<string, Hex>
 }
@@ -153,6 +164,7 @@ export interface Roll extends RollSpec {
 export type Hit = 'miss' | 'hit' | 'critical'
 export interface Shot {
   targetId: string
+  targetProne?: boolean
   distance: number
   direction: number
   sector: 'front' | 'side' | 'rear'
@@ -189,9 +201,11 @@ export interface Strike extends Attack {
   damage: RollSpec
   push: Hex[]
   chance: number
+  knockdownOnCritical?: boolean
 }
 export interface Melee {
   strike: Strike
+  critical?: boolean
   step: 'attack' | 'damage' | 'push'
   spec: RollSpec
 }
@@ -199,16 +213,25 @@ export type CombatEvent =
   | (Attack & { kind: 'blast'; damage: number })
   | { kind: 'mistyStep'; actorId: string; from: Hex; to: Hex }
   | { kind: 'move'; actorId: string; from: Hex; path: Hex[]; dash?: boolean }
-  | { kind: 'strike'; melee: Melee; roll: Roll & { hit?: Hit }; hp: number; pushedTo?: Hex }
+  | { kind: 'strike'; melee: Melee; roll: Roll & { hit?: Hit }; hp: number; pushedTo?: Hex; knockedDown?: boolean }
+  | { kind: 'stand'; actorId: string; costFt: number }
   | { kind: 'rescue'; actorId: string; targetId: string; hex: Hex }
-  | { kind: 'skip' | 'wait' | 'rage'; actorId: string; round: number }
-  | { kind: 'watch'; actorId: string; targetId: string; from: Hex; hex: Hex; active: boolean }
+  | { kind: 'skip' | 'rage'; actorId: string; round: number }
+  | {
+      kind: 'wait'
+      actorId: string
+      round: number
+      reason?: 'outOfReach' | 'lostSight' | 'searching' | 'noRoute'
+    }
+  | { kind: 'order'; actorId: string; from: Hex; order: EnemyOrder; failed?: boolean }
+  | { kind: 'watch'; actorId: string; targetId?: string; from: Hex; hex: Hex; active: boolean }
   | { kind: 'retreat'; actorId: string; roll: Roll; success: boolean }
   | { kind: 'escape'; actorId: string; hex: Hex }
 export interface Battle extends Stamp {
   events: CombatEvent[]
   melee?: Melee
   travel?: Hex[]
+  pendingOrder?: EnemyOrder
   enemyTarget?: string
   retreatCheck?: { actorId: string; successMin: number }
   defeat?: boolean

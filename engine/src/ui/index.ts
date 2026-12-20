@@ -19,12 +19,26 @@ import { icon } from './icons'
 import { copyJournal, journalPanel } from './journal'
 import { showInitiative, revealOrder } from './initiative'
 
-export function mount(root: HTMLElement, content: Content) {
+const waitMessages = {
+  outOfReach: 'не дістався до цілі для удару',
+  lostSight: 'не бачить цілі та не має сліду',
+  searching: 'шукає ціль за останньою відомою позицією',
+  noRoute: 'не має вільного шляху до цілі',
+}
+
+export function mount(root: HTMLElement, content: Content, exitTest?: () => void) {
+  const victoryText = !exitTest && content.id === 'street_ambush'
+    ? 'Перемога! Солоний провулок вільний.' : 'Перемога! Усі вороги вибули.'
+  const randomBattle = exitTest ? '' : `<button data-click="randomBattle">${icon('dice')}Випадковий бій</button>`
+  const editorLink = exitTest
+    ? `<button data-click="editor" aria-label="До редактора">${icon('map')}<span>До редактора</span></button>`
+    : `<a href="./editor" aria-label="Редактор мап">${icon('map')}<span>Редактор мап</span></a>`
   const app = session(content, undefined, { waitForStart: true })
   let opening: 'rolls' | 'order' | undefined
   let stopAnimation: (() => void) | undefined
   const heroes = app.view.participants.filter((p) => p.side === 'heroes')
   root.innerHTML = layout(content.name)
+  root.querySelector('nav')!.insertAdjacentHTML('afterbegin', editorLink)
   const get = (id: string) => root.querySelector<HTMLElement>('#' + id)!
   const board = get('board'),
     dialog = root.querySelector('dialog')!
@@ -36,7 +50,12 @@ export function mount(root: HTMLElement, content: Content) {
   let selectedStrike: Strike | undefined
   let distracting = false
   const participant = (id: string) => app.view.participants.find((p) => p.instanceId === id)!
-  const name = (id: string) => participant(id).profile.name
+  // Стартовий гекс залишається позначкою однотипного ворога протягом усього бою.
+  const names = new Map(content.spawns.map(({ instanceId, profileId, hex }) => {
+    const repeated = content.spawns.some(p => p.profileId === profileId && p.instanceId !== instanceId)
+    return [instanceId, content.profiles[profileId].name + (repeated ? ' [' + hex + ']' : '')]
+  }))
+  const name = (id: string) => names.get(id)!
   let die: Die = 20
   let mode: RollMode = 'normal'
   const at = (hex: Hex) => app.view.participants.find((u) => onField(u) && u.hex === hex)
@@ -51,6 +70,7 @@ export function mount(root: HTMLElement, content: Content) {
     dialog.innerHTML = `<div class="caption"><h2 id="dialog-title">${escape(title)}</h2>
       <button data-click="close" ${locked() ? 'hidden' : ''} aria-label="Закрити">${icon('cross')}</button></div>
       <div class="body">${body}</div>`
+    if (exitTest) dialog.querySelector('.body')!.insertAdjacentHTML('beforeend', editorLink)
     if (!dialog.open) dialog.showModal()
     dialog.querySelector<HTMLButtonElement>('button.primary')?.focus({ preventScroll: true })
     dialog.scrollTop = 0
@@ -62,7 +82,7 @@ export function mount(root: HTMLElement, content: Content) {
 
   function hint(hex?: Hex) {
     const { active, routes, step, blast } = app.view
-    if (app.view.victory) return 'Перемога! Солоний провулок вільний.'
+    if (app.view.victory) return victoryText
     if (app.view.defeat) return 'Поразка · Обидва герої вибули'
     if (!active) return ''
     const mist = app.view.mistyStep
@@ -71,7 +91,7 @@ export function mount(root: HTMLElement, content: Content) {
         return `${mist.spell.name} · До ${mist.spell.rangeFt / step} гексів · Бонусна дія · Раз за бій`
       if (!mist.targets.has(hex)) return hex + ' · Оберіть підсвічений вільний гекс'
       const watched = app.view.participants.some(
-        (u) => u.watch?.targetId === active.instanceId && u.watch.hex === hex,
+        (u) => u.watch?.hex === hex && (!u.watch.targetId || u.watch.targetId === active.instanceId),
       )
       if (watched) get('prompt').classList.add('danger')
       return `${mist.spell.name} · ${active.hex} → ${hex} · Бонусна дія${watched ? ' · Під прицілом!' : ' · Без атаки при нагоді'}`
@@ -92,11 +112,11 @@ export function mount(root: HTMLElement, content: Content) {
     }
     const unit = hex && at(hex)
     const mark = hex && app.view.participants.find((u) => u.watch?.hex === hex)?.watch
-    if (mark && (unit || !routes.has(mark.hex) || mark.targetId !== active.instanceId)) {
-      if (mark.targetId === active.instanceId) get('prompt').classList.add('danger')
-      return mark.hex + ' · Під прицілом · Ціль — ' + name(mark.targetId)
+    if (mark && (unit || !routes.has(mark.hex) || (mark.targetId && mark.targetId !== active.instanceId))) {
+      if (!mark.targetId || mark.targetId === active.instanceId) get('prompt').classList.add('danger')
+      return mark.hex + ' · Під прицілом · ' + (mark.targetId ? 'Ціль — ' + name(mark.targetId) : 'Будь-який герой')
     }
-    if (unit) return hex + ' · ' + unit.profile.name + ' · Картка'
+    if (unit) return hex + ' · ' + unit.profile.name + (unit.prone ? ' · Збитий з ніг' : '') + ' · Картка'
 
     if (hex && content.cells[hex].terrain !== '.')
       return hex + ' · ' + terrainName[content.cells[hex].terrain] + ' · Шлях закрито'
@@ -106,7 +126,7 @@ export function mount(root: HTMLElement, content: Content) {
     if (!path) return hex + ' · За межами руху'
     const threats = app.threats(path)
     const watch = app.view.participants.find(
-      (u) => u.watch?.targetId === active.instanceId && path.includes(u.watch.hex),
+      (u) => u.watch && (!u.watch.targetId || u.watch.targetId === active.instanceId) && path.includes(u.watch.hex),
     )?.watch
     if (threats.length || watch) get('prompt').classList.add('danger')
     const warning = threats.length
@@ -141,7 +161,7 @@ export function mount(root: HTMLElement, content: Content) {
         .join('')
     }
     get('round').textContent = String(app.view.round).padStart(2, '0')
-    get('turns').innerHTML = turnOrder(app.view).strip
+    get('turns').innerHTML = turnOrder(app.view, name).strip
     if (active) {
       cursor = active.hex
       get('movement').innerHTML = movement(active, step)
@@ -254,7 +274,7 @@ export function mount(root: HTMLElement, content: Content) {
   function roll(step: 'attack' | 'damage') {
     const shot = selected!
     const { beam, spell } = app.view.blast!
-    const title = `Промінь ${beam} · ${target(shot).profile.name} · ${target(shot).hex}`
+    const title = `Промінь ${beam} · ${name(shot.targetId)} · ${target(shot).hex}`
     const error = step === 'attack' ? app.attack(shot.targetId) : app.damage()
     if (error) return show('Кидок недоступний', escape(error))
     report()
@@ -283,9 +303,9 @@ export function mount(root: HTMLElement, content: Content) {
         ? 'Успіх · залишається на ' + unit.hex
         : 'Провал · ' + [unit.hex, ...shot.push].join(' → ')
       log.unshift(
-        `${unit.profile.name} · Ряткидок Сили · ${rollLog(roll)} проти DC ${roll.save.dc} · ${outcome}`,
+        `${name(unit.instanceId)} · Ряткидок Сили · ${rollLog(roll)} проти DC ${roll.save.dc} · ${outcome}`,
       )
-    } else log.unshift(unit.profile.name + ' · Без поштовху')
+    } else log.unshift(name(unit.instanceId) + ' · Без поштовху')
 
     aiming = !!app.view.cast
     dialog.close()
@@ -320,6 +340,8 @@ export function mount(root: HTMLElement, content: Content) {
         if (participant(strike.attackerId).side === 'enemies' && event.roll.hit !== 'hit') {
           messages.push(`${prefix}${who} · ${result}${outcome}`)
         }
+      } else if (event.kind === 'stand') {
+        log.unshift(`${name(event.actorId)} підводиться · витрачено ${event.costFt} фт руху`)
       } else if (event.kind === 'mistyStep') {
         log.unshift(`${name(event.actorId)} · Туманний Крок · ${event.from} → ${event.to} · Бонусна дія`)
       } else if (event.kind === 'move') {
@@ -335,9 +357,16 @@ export function mount(root: HTMLElement, content: Content) {
         const message = name(event.actorId) + ' втік із поля бою · ' + event.hex
         log.unshift(message)
         messages.push(message)
+      } else if (event.kind === 'order') {
+        const { order } = event
+        const action = order.action === 'wait' ? 'Завершити хід' :
+          order.action === 'route' ? 'Пройти маршрутом · ' + order.path.join(' → ') :
+          (order.action === 'move' ? 'Вийти на ' : 'Приціл на ') + order.hex
+        log.unshift(`Хід ${order.turn} · ${name(event.actorId)} · ${event.from} · Наказ · ${action}` +
+          (event.failed ? ' · Наказ неможливо виконати повністю, далі діє ШІ' : ''))
       } else if (event.kind === 'watch') {
         const message = event.active
-          ? `${name(event.actorId)} · Насторожі · ${event.hex} · ${name(event.targetId)}`
+          ? `${name(event.actorId)} · Насторожі · ${event.hex} · ${event.targetId ? name(event.targetId) : 'Засідка з ' + event.from}`
           : `${name(event.actorId)} · Приціл знято · ${event.hex}`
         log.unshift(message)
         messages.push(message)
@@ -354,7 +383,12 @@ export function mount(root: HTMLElement, content: Content) {
         log.unshift(message)
         messages.push(message)
       } else {
-        const text = event.kind === 'skip' ? 'пропускає хід' : 'не може атакувати'
+        const text =
+          event.kind === 'skip'
+            ? 'пропускає хід'
+            : event.kind === 'wait' && event.reason
+              ? waitMessages[event.reason]
+              : 'не може атакувати'
         log.unshift(`Раунд ${event.round} · ${name(event.actorId)} ${text}`)
       }
     }
@@ -393,7 +427,7 @@ export function mount(root: HTMLElement, content: Content) {
   function finishBattle() {
     const { victory, defeat, attemptId } = app.view
     if (!victory && !defeat) return false
-    log.unshift(victory ? 'Перемога! Солоний провулок вільний.' : 'Поразка · Обидва герої вибули')
+    log.unshift(victory ? victoryText : 'Поразка · Обидва герої вибули')
     aiming = false
     if (dialog.open) dialog.close()
     redraw()
@@ -420,13 +454,16 @@ export function mount(root: HTMLElement, content: Content) {
     selectedStrike = undefined
     distracting = false
     log.length = 0
-    log.push('Ініціатива · ' + turnOrder(app.view).summary)
+    log.push('Ініціатива · ' + turnOrder(app.view, name).summary)
+    if (new Set(content.spawns.map(p => p.profileId)).size < content.spawns.length)
+      log.push('Квадратні дужки позначають стартовий гекс однотипних ворогів.')
     note('')
     scene.trace()
     get('prompt').classList.remove('danger')
     get('prompt').textContent = 'Визначаємо чергу ходів…'
     redraw()
     stopAnimation = showInitiative(dialog, app.view)
+    dialog.querySelector('.initiative-content')!.insertAdjacentHTML('beforeend', editorLink)
   }
 
   function enterBattle() {
@@ -578,7 +615,7 @@ export function mount(root: HTMLElement, content: Content) {
       get('count').textContent = String(log.length)
       show('Кубики', dicePanel(die, mode, roll))
     },
-    initiative: () => show('Ініціатива', turnOrder(app.view).details),
+    initiative: () => show('Ініціатива', turnOrder(app.view, name).details),
     end: () => {
       if (stepping || app.path || app.endTurn()) return
       beginTurn()
@@ -588,9 +625,10 @@ export function mount(root: HTMLElement, content: Content) {
     reset: () =>
       show(
         app.view.defeat ? 'Повторити сутичку?' : 'Почати спочатку?',
-        `<p>Герої повернуться на стартові гекси. Журнал очиститься, і всі п’ятеро заново кинуть ініціативу.</p>
-      <div class="actions"><button data-click="close">Ні</button><button data-click="restart" class="primary">Так</button></div>`,
+        `<p>Герої повернуться на стартові гекси. Журнал очиститься, і всі учасники заново кинуть ініціативу.</p>
+      <div class="actions">${randomBattle}<button data-click="close">Ні</button><button data-click="restart" class="primary">Так</button></div>`,
       ),
+    randomBattle: () => location.reload(),
     restart: () => {
       dialog.close()
       app.reset()
@@ -599,7 +637,10 @@ export function mount(root: HTMLElement, content: Content) {
     close: () => {
       if (!locked()) dialog.close()
     },
-    log: () => show('Журнал подій', journalPanel(app.view, log)),
+    log: () => {
+      show('Журнал подій', journalPanel(app.view, log))
+      dialog.querySelector('.journal-replay')?.insertAdjacentHTML('beforeend', randomBattle)
+    },
     copyLog: () => void copyJournal(dialog, app.view, log),
     confirm,
     cancel: () => {
@@ -614,6 +655,7 @@ export function mount(root: HTMLElement, content: Content) {
       const btn = (event.target as Element).closest('button')
       if (!btn) return
       const { detail, click } = btn.dataset
+      if (click === 'editor') return exitTest?.()
       if (opening && click !== 'enterBattle') return
       if (btn.dataset.die || btn.dataset.mode) {
         if (btn.dataset.die) {

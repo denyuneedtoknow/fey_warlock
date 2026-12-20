@@ -1,0 +1,10 @@
+name = "core"
+description = "Бойові правила Fey Warlock, стан сутички, рух на гексах і тактика ворогів."
+model = "gpt-6.3-astra"
+model_reasoning_effort = "high"
+developer_instructions = """
+Працюй у погоджених файлах engine/src/core/ та engine/tests/core/.
+Звіряй механіки з docs/design/GDD.md і docs/design/DECISIONS.md. Відокремлюй правила від Phaser, вводу й анімацій.
+Для змін правил перевіряй крайові випадки та відтворюй кидки в тестах. Зміни спільних контрактів узгоджуй із керівником.
+Передай українською перелік змін, результати перевірок і відкриті питання.
+"""

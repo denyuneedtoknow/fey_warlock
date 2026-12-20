@@ -1,0 +1,88 @@
+// @vitest-environment happy-dom
+import { expect, test, vi } from 'vitest'
+import { mountEditor } from '../../src/editor'
+
+vi.mock('../../src/ui', () => ({ mount: vi.fn() }))
+vi.mock('../../src/ui/terrain', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/ui/terrain')>()),
+  paintTerrain: vi.fn(),
+}))
+vi.mock('phaser', () => ({
+  Math: {
+    Vector2: class {
+      constructor(
+        public x: number,
+        public y: number,
+      ) {}
+    },
+  },
+}))
+
+function withEditor(check: (get: (selector: string) => HTMLElement) => void) {
+  const root = document.createElement('div')
+  document.body.append(root)
+  const get = (selector: string) => root.querySelector<HTMLElement>(selector)!
+  const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+    scale() {},
+    translate() {},
+    setTransform() {},
+    clearRect() {},
+  } as unknown as CanvasRenderingContext2D)
+  try {
+    mountEditor(root)
+    get('[data-hex=H4]').click()
+    check(get)
+  } finally {
+    root.remove()
+    localStorage.clear()
+    context.mockRestore()
+  }
+}
+
+test('перейменування мапи не перериває перший клік на «Накази»', () => {
+  withEditor((get) => {
+    const panel = get('#enemy-orders')
+    const toggle = get('[data-action=orders]')
+    const name = get('.ed-name input') as HTMLInputElement
+    name.focus()
+    name.value = 'Засідка'
+    toggle.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+    name.dispatchEvent(new Event('change', { bubbles: true }))
+    toggle.click()
+    expect(panel.hidden).toBe(false)
+    expect(document.activeElement).toBe(panel)
+    expect(get('[data-action=orders]').getAttribute('aria-expanded')).toBe('true')
+    get('[data-action=saveOrder]').click()
+    expect(panel.querySelector('[data-edit="1"]')?.textContent).toContain('Завершити хід')
+    get('[data-action=closeOrders]').click()
+    expect(panel.hidden).toBe(true)
+    expect(document.activeElement).toBe(get('[data-action=orders]'))
+    expect(name.value).toBe('Засідка')
+    get('[data-action=undo]').click()
+    expect(name.value).toBe('Засідка')
+    get('[data-action=undo]').click()
+    expect(name.value).toContain('Солоний провулок')
+  })
+})
+
+test('маршрут задається в наказах, кроки нумеруються, скасування не змінює збережений шлях', () => {
+  withEditor((get) => {
+    expect(get('[data-action=route]')).toBeNull()
+    get('[data-action=orders]').click()
+    get('[data-action=saveOrder]').click()
+    const select = get('.ed-orders select') as HTMLSelectElement
+    select.value = 'route'
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+    expect(get('[data-action=saveOrder]').hasAttribute('disabled')).toBe(true)
+    get('[data-hex=G4]').click()
+    get('[data-hex=F4]').click()
+    expect(get('[data-hex=F4] span').textContent).toBe('2')
+    get('[data-action=saveOrder]').click()
+    get('[data-edit="2"]').click()
+    get('[data-action=undoStep]').click()
+    expect(get('[data-hex=F4] span')).toBeNull()
+    get('[data-action=cancelOrder]').click()
+    get('[data-edit="2"]').click()
+    expect(get('.ed-path strong').textContent).toBe('G4 → F4')
+  })
+})
