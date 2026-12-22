@@ -1,5 +1,5 @@
-import { onField, type Battle, type Hex } from '../contracts'
-import { distance, visible } from './hex'
+import { onField, type Battle, type Hex } from '../../contracts'
+import { distance, visible } from '../board/hex'
 
 export function mistyStepInfo(state: Battle) {
   const { activeId, units, content } = state
@@ -30,7 +30,7 @@ export function mistyStepInfo(state: Battle) {
     const { cells, hexSizeFt } = content
     const from = cells[actor.hex]
     for (const cell of Object.values(cells)) {
-      if (cell.terrain !== '.' || occupied.has(cell.hex)) continue
+      if (cell.blocksMovement || occupied.has(cell.hex)) continue
       if (distance(from, cell) * hexSizeFt <= spell.rangeFt && visible(from, cell, cells))
         targets.add(cell.hex)
     }

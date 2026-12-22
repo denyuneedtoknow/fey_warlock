@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Поверхні, об’єкти та декор поля бою",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["terrain", "objects", "decorations"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "terrain": {
+      "type": "object",
+      "required": ["."],
+      "propertyNames": { "pattern": "^[.A-Za-z0-9]$" },
+      "additionalProperties": { "$ref": "#/$defs/tile" }
+    },
+    "objects": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "additionalProperties": { "$ref": "#/$defs/tile" }
+    },
+    "decorations": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "additionalProperties": {
+        "type": "object",
+        "required": ["name"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "requiresObject": { "$ref": "#/$defs/id" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+    "tile": {
+      "type": "object",
+      "required": ["name", "blocksMovement", "blocksSight"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "blocksMovement": { "type": "boolean" },
+        "blocksSight": { "type": "boolean" }
+      }
+    }
+  }
+}

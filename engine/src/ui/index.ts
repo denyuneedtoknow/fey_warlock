@@ -6,6 +6,7 @@ import {
   aimPanel,
   resultPanel,
   shotHint,
+  pushBlockedText,
   rollLog,
   dicePanel,
   blastDescription,
@@ -23,6 +24,8 @@ const waitMessages = {
   outOfReach: 'не дістався до цілі для удару',
   lostSight: 'не бачить цілі та не має сліду',
   searching: 'шукає ціль за останньою відомою позицією',
+  exploring: 'продовжує пошук героїв',
+  searched: 'оглянув доступні проходи й чекає',
   noRoute: 'не має вільного шляху до цілі',
 }
 
@@ -118,8 +121,8 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
     }
     if (unit) return hex + ' · ' + unit.profile.name + (unit.prone ? ' · Збитий з ніг' : '') + ' · Картка'
 
-    if (hex && content.cells[hex].terrain !== '.')
-      return hex + ' · ' + terrainName[content.cells[hex].terrain] + ' · Шлях закрито'
+    if (hex && content.cells[hex].blocksMovement)
+      return hex + ' · ' + terrainName(content.cells[hex]) + ' · Шлях закрито'
     if (!active.movementFt) return 'Рух вичерпано · ПКМ — повернутися'
     if (!hex) return 'ЛКМ — рух · ПКМ — повернутися'
     const path = routes.get(hex)
@@ -277,13 +280,18 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
     const title = `Промінь ${beam} · ${name(shot.targetId)} · ${target(shot).hex}`
     const error = step === 'attack' ? app.attack(shot.targetId) : app.damage()
     if (error) return show('Кидок недоступний', escape(error))
-    report()
+    // Атака знімає приціл до кидка. Лють настає лише після завдання шкоди.
+    if (step === 'attack') report()
     const { cast, lastRoll } = app.view
     const unit = target(shot)
     log.unshift(
       `Діоніс · ${spell.name} · ${title} · ${step === 'damage' ? 'Шкода' : 'На влучання'} · ${rollLog(lastRoll!)}${unit.hp ? '' : ' · Вибув'}`,
     )
     log.unshift(blastDescription(lastRoll!))
+    if (step === 'damage') {
+      report()
+      if (unit.hp && shot.pushBlocked) log.unshift(`${name(shot.targetId)} · ${pushBlockedText(shot.pushBlocked)}`)
+    }
     if (finishBattle()) return
     aiming = !!cast && !cast.pending
     redraw()
@@ -357,9 +365,14 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
         const message = name(event.actorId) + ' втік із поля бою · ' + event.hex
         log.unshift(message)
         messages.push(message)
+      } else if (event.kind === 'search') {
+        const reason = event.reason === 'found' ? 'Героя помічено' :
+          event.reason === 'alone' ? 'Починає пошук · Залишився сам' : 'Починає пошук · Два ходи без контакту'
+        log.unshift(`${name(event.actorId)} · ${reason}`)
       } else if (event.kind === 'order') {
         const { order } = event
         const action = order.action === 'wait' ? 'Завершити хід' :
+          order.action === 'search' ? 'Шукати ворога' :
           order.action === 'route' ? 'Пройти маршрутом · ' + order.path.join(' → ') :
           (order.action === 'move' ? 'Вийти на ' : 'Приціл на ') + order.hex
         log.unshift(`Хід ${order.turn} · ${name(event.actorId)} · ${event.from} · Наказ · ${action}` +

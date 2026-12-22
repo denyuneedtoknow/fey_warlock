@@ -12,6 +12,7 @@ type AttackCue = Attack & {
 }
 type Action =
   | AttackCue
+  | { kind: 'rage'; actorId: string }
   | Extract<CombatEvent, { kind: 'mistyStep' }>
   | { kind: 'step'; actorId: string; from: Hex; to: Hex }
   | { kind: 'watch'; actorId: string; from: Hex; to: Hex }
@@ -20,6 +21,7 @@ type Step = Action & { start: number; duration: number }
 
 const contact = 150
 const strikeTime = 430
+const rageTime = 300
 const labelTime = 960
 const watchLaunch = 55
 const watchFlight = 345
@@ -42,6 +44,12 @@ function planEffects(events: CombatEvent[], view: View) {
     time = Math.max(time, start + duration)
   }
   for (const event of events) {
+    if (event.kind === 'rage') {
+      // Кілька Стрільців реагують на одну загибель одночасно.
+      const last = steps.at(-1)
+      add({ kind: 'rage', actorId: event.actorId }, rageTime, last?.kind === 'rage' ? last.start : time)
+      continue
+    }
     if (event.kind === 'mistyStep') {
       place(event.actorId, event.from)
       add(event, 360)
@@ -245,6 +253,20 @@ export class CombatEffects {
     this.tokens.get(id)?.setPosition(p.x * this.scale, p.y * this.scale)
   }
 
+  private rage(id: string, progress: number) {
+    const token = this.tokens.get(id)
+    if (!token) return
+    const pulse = progress === 1 ? 0 : Math.sin(Math.PI * progress)
+    const zoom = 1 + 0.1 * pulse
+    token.setScale(this.scale * zoom)
+    if (!pulse) return
+    // На Canvas накладаємо колір поверх портрета в поточній позиції фішки.
+    const x = token.x / this.scale,
+      y = token.y / this.scale
+    this.layer.fillStyle(0xff1824, 0.5 * pulse).fillCircle(x, y, 23 * zoom)
+    this.layer.lineStyle(3, 0xff382e, pulse).strokeCircle(x, y, 24 * zoom)
+  }
+
   private label(hit: AttackCue, reduced: boolean) {
     const { x, y } = this.positions.get(hit.to)!
     const source = this.positions.get(hit.from)!
@@ -270,10 +292,10 @@ export class CombatEffects {
   // Ядро вже витратило реакцію, але на полі герой іще йде до місця пострілу.
   get pendingWatch() {
     const run = this.playing
-    return run?.steps.find(
-      (step) =>
-        step.kind === 'attack' && step.ranged && step.reaction && run.elapsed < step.start + contact,
-    )?.to
+    const shot = run?.steps.find(
+      (step) => step.kind === 'attack' && step.ranged && step.reaction && run.elapsed < step.start + contact,
+    )
+    return shot?.kind === 'attack' ? shot.to : undefined
   }
 
   watchScale(hex: Hex) {
@@ -343,9 +365,13 @@ export class CombatEffects {
     for (const step of run.steps) {
       if (step.start > run.elapsed) break
       if (step.start + step.duration <= before) continue
+      const elapsed = Math.min(step.duration, run.elapsed - step.start)
+      if (step.kind === 'rage') {
+        this.rage(step.actorId, elapsed / step.duration)
+        continue
+      }
       const from = this.positions.get(step.from)!,
         to = this.positions.get(step.to)!
-      const elapsed = Math.min(step.duration, run.elapsed - step.start)
       if (step.kind === 'watch') {
         drawFlyingSight(this.layer, from, to, elapsed)
       } else if (step.kind === 'mistyStep') {

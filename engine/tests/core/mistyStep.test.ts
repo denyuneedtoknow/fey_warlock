@@ -3,7 +3,7 @@ import { session } from '../../src/app'
 import { loadContent, sources } from '../../src/content'
 import type { Battle } from '../../src/contracts'
 import { apply, createBattle, preview } from '../../src/core'
-import { mistyStepInfo } from '../../src/core/mistyStep'
+import { mistyStepInfo } from '../../src/core/spells/mistyStep'
 
 const hero = 'dionys_1'
 const archer = 'archer_1'

@@ -1,8 +1,10 @@
 # Перша збірка · Від даних засідки до руху Шипа
 
+**Архів · 22 грудня 2026 року.** Першу збірку інтегровано. Нижче збережено початковий сценарій і розподіл роботи на той момент. Актуальну чергу ведемо в [плані розробки](../docs/ROADMAP.md), задачі та критерії перевірки — у [беклозі](../docs/BACKLOG.md).
+
 План першої збірки на Phaser за D055. Роботу координує керівник за [порядком інтеграції](README.md). Спільна основа — [архітектура](../docs/technical/README.md), [дані зустрічі](../content/encounters/street_ambush.json), [розстановка](../docs/design/STREET_AMBUSH.md#початкове-поле) й [перевірки](../tests/README.md#дані-зустрічі).
 
-[Першу збірку](../engine/README.md) інтегровано. Є [перевірка без графіки](../engine/tests/integration/movement.test.ts) та [знімок сцени до додавання ініціативи](../tests/screenshots/street-ambush.png). Додано [чергу й кидки ініціативи](../engine/tests/core/initiative.test.ts). Доступна [перша атака Діоніса](../engine/tests/core/blast.test.ts). Реакції заплановані далі.
+Збереглися [перевірка без графіки](../engine/tests/integration/movement.test.ts) та [знімок сцени до додавання ініціативи](../tests/screenshots/street-ambush.png). Пізніші перевірки охоплюють [чергу й кидки ініціативи](../engine/tests/core/initiative.test.ts), [першу атаку Діоніса](../engine/tests/core/blast.test.ts) і [реакції за вихід із досяжності](../engine/tests/core/opportunity.test.ts).
 
 ## Спільний результат
 

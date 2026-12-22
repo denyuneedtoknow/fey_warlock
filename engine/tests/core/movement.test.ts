@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { loadContent } from '../../src/content'
 import type { Battle, Command, Hex } from '../../src/contracts'
 import { apply, createBattle, preview, reachable } from '../../src/core'
-import { direction, neighbors } from '../../src/core/hex'
+import { direction, neighbors } from '../../src/core/board/hex'
 
 const content = loadContent()
 const shyp = 'shyp_1'

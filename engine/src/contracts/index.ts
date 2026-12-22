@@ -1,12 +1,19 @@
+import type terrainCatalog from '../../../content/terrain/catalog.json'
+
 export type Hex = string
 export type Side = 'heroes' | 'enemies'
-export type Terrain = '.' | '#' | 'W' | 'T' | 'B'
+export type Terrain = keyof typeof terrainCatalog.terrain
+export type MapObjectId = keyof typeof terrainCatalog.objects
+export type DecorationId = keyof typeof terrainCatalog.decorations
 export interface Cell {
   hex: Hex
   q: number
   r: number
   terrain: Terrain
-  lamp?: boolean
+  object?: MapObjectId
+  decorations: DecorationId[]
+  blocksMovement: boolean
+  blocksSight: boolean
 }
 export interface BlastAction {
   name: string
@@ -80,6 +87,7 @@ export interface Profile {
 }
 export type EnemyOrder =
   | { turn: number; action: 'wait' }
+  | { turn: number; action: 'search' }
   | { turn: number; action: 'route'; path: Hex[] }
   | { turn: number; action: 'move' | 'watch'; hex: Hex }
 
@@ -131,6 +139,8 @@ export interface Unit extends Spawn {
   dashed?: boolean
   retreatRolled?: boolean
   lastSeen?: Record<string, Hex>
+  turnsWithoutSight?: number
+  search?: { inspected: Hex[]; destination?: Hex }
 }
 
 export function onField(unit: Unit) {
@@ -162,7 +172,11 @@ export interface Roll extends RollSpec {
   total: number
 }
 export type Hit = 'miss' | 'hit' | 'critical'
-export interface Shot {
+export interface PushPlan {
+  push: Hex[]
+  pushBlocked?: { kind: 'edge' } | { kind: 'obstacle' | 'occupied'; hex: Hex }
+}
+export interface Shot extends PushPlan {
   targetId: string
   targetProne?: boolean
   distance: number
@@ -170,7 +184,6 @@ export interface Shot {
   sector: 'front' | 'side' | 'rear'
   attack: RollSpec
   damage: RollSpec
-  push: Hex[]
   pushDc: number
 }
 export interface Cast {
@@ -221,8 +234,9 @@ export type CombatEvent =
       kind: 'wait'
       actorId: string
       round: number
-      reason?: 'outOfReach' | 'lostSight' | 'searching' | 'noRoute'
+      reason?: 'outOfReach' | 'lostSight' | 'searching' | 'noRoute' | 'exploring' | 'searched'
     }
+  | { kind: 'search'; actorId: string; reason: 'alone' | 'timeout' | 'found' }
   | { kind: 'order'; actorId: string; from: Hex; order: EnemyOrder; failed?: boolean }
   | { kind: 'watch'; actorId: string; targetId?: string; from: Hex; hex: Hex; active: boolean }
   | { kind: 'retreat'; actorId: string; roll: Roll; success: boolean }

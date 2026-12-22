@@ -1,9 +1,10 @@
-import { houseLamps, readEncounter, readMap, sources, type Encounter, type Placement } from '../content'
-import type { Content, Hex, Terrain } from '../contracts'
+import { emptyMap } from '../content/map'
+import { readEncounter, readMap, sources, type Encounter, type Placement } from '../content'
+import type { Content, Hex, MapObjectId } from '../contracts'
 import type { DraftOrder } from './orders'
 import { prepareBattle } from '../core'
-import { direction, distance, visible } from '../core/hex'
-import { destinations } from '../core/navigation'
+import { direction, distance, visible } from '../core/board/hex'
+import { destinations } from '../core/board/navigation'
 
 export const width = 12,
   height = 8
@@ -14,7 +15,7 @@ export function openMap(value: unknown, draft = false) {
   const result = readEncounter(value, draft)
   const { map, heroes, name } = result.encounter
   if (!name.trim()) throw Error('Вкажіть назву сутички.')
-  if (map.rows.length !== height || map.rows[0].length !== width)
+  if (map.terrain.length !== height || map.terrain[0].length !== width)
     throw Error('Редактор підтримує тільки поле 12 × 8.')
   if (heroes.length !== 2 || !['shyp', 'dionys'].every((id) => heroes.some((p) => p.profileId === id)))
     throw Error('На полі мають бути Діоніс і Шип, по одному кожного.')
@@ -25,40 +26,41 @@ export function newMap(): Encounter {
   const map: Encounter = structuredClone(sources.street_ambush)
   map.id = 'custom_' + Date.now()
   map.name = 'Нова сутичка'
-  map.map.rows = Array(height).fill('.'.repeat(width))
-  map.map.lamps = []
+  map.map = emptyMap(width, height)
   map.enemies = []
   return map
 }
 
-export type TileBrush = Terrain | 'litHouse'
+export type TileBrush = '.' | MapObjectId | 'litHouse'
 
 export function paint(map: Encounter, hex: Hex, brush: TileBrush) {
+  const { terrain, objects, decorations } = map.map
+  if (at(map, hex) || !terrain[Number(hex.slice(1)) - 1]?.[hex.charCodeAt(0) - 65]) return
   const lit = brush === 'litHouse'
-  const tile = lit ? '#' : brush
-  const row = Number(hex.slice(1)) - 1,
-    column = hex.charCodeAt(0) - 65
-  const line = map.map.rows[row]
-  if (at(map, hex) || !line?.[column]) return
-  const lamps = houseLamps(map.map)
-  if (line[column] === tile && lamps.includes(hex) === lit) return
+  const id = lit ? 'house' : brush === '.' ? undefined : brush
+  const existing = objects.findIndex((o) => o.hex === hex)
+  const lantern = decorations.findIndex((d) => d.hex === hex && d.id === 'lantern')
+  if (objects[existing]?.id === id && lantern >= 0 === lit) return
   if (
     map.enemies.some((e) =>
       e.orders?.some((o) =>
-        o.action === 'route' ? o.path.includes(hex) : o.action !== 'wait' && o.hex === hex,
+        o.action === 'route' ? o.path.includes(hex) : 'hex' in o && o.hex === hex,
       ),
     )
   )
     return 'Цей гекс є ціллю наказу. Спершу змініть наказ.'
-  if (tile === '#' || line[column] === '#')
-    map.map.lamps = lit ? [...lamps, hex] : lamps.filter((h) => h !== hex)
-  map.map.rows[row] = line.slice(0, column) + tile + line.slice(column + 1)
+  if (id) {
+    if (existing >= 0) objects[existing].id = id
+    else objects.push({ id, hex })
+  } else if (existing >= 0) objects.splice(existing, 1)
+  if (lit && lantern < 0) decorations.push({ id: 'lantern', hex })
+  if (!lit && lantern >= 0) decorations.splice(lantern, 1)
   for (const p of map.enemies) if (p.openingPath?.includes(hex)) delete p.openingPath
 }
 
 export function place(map: Encounter, hex: Hex, profileId: string, moving?: Placement) {
   const cells = readMap(map.map)
-  if (at(map, hex) || cells[hex]?.terrain !== '.') return
+  if (at(map, hex) || !cells[hex] || cells[hex].blocksMovement) return
   const unit: Placement | undefined = moving ?? map.heroes.find((p) => p.profileId === profileId)
   if (unit) {
     const first = unit.orders?.find((o) => o.turn === 1)
@@ -89,7 +91,7 @@ export function routeStep(content: Content, enemy: Placement, draft: DraftOrder,
   const from = path.at(-1) ?? (draft.turn === 1 ? enemy.hex : undefined)
   if (hex === enemy.hex && draft.turn === 1) draft.path = []
   else if (path.includes(hex)) draft.path = path.slice(0, path.indexOf(hex) + 1)
-  else if (cells[hex]?.terrain !== '.' || (from && direction(cells[from], cells[hex]) < 0))
+  else if (!cells[hex] || cells[hex].blocksMovement || (from && direction(cells[from], cells[hex]) < 0))
     return 'Виберіть сусідній прохідний гекс.'
   else if ((path.length + 1) * hexSizeFt > limit) return 'Вичерпано запас руху.'
   else draft.path = [...path, hex]
@@ -121,7 +123,7 @@ export function overlay(content: Content, unit: Placement, layer: Layer) {
       hexSizeFt
     const origin = cells[unit.hex]
     for (const cell of Object.values(cells)) {
-      if (cell.terrain !== '.' || cell === origin) continue
+      if (cell.blocksMovement || cell === origin) continue
       if (layer === 'attack' && distance(origin, cell) * hexSizeFt > range) continue
       if (visible(origin, cell, cells)) result.add(cell.hex)
     }

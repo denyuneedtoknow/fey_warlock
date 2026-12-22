@@ -1,12 +1,9 @@
 import { Math as PMath } from 'phaser'
-import type { Cell, Terrain } from '../contracts'
+import type { Cell, DecorationId, MapObjectId } from '../contracts'
+import catalog from '../../../content/terrain/catalog.json'
 
-export const terrainName: Record<Terrain, string> = {
-  '.': 'Бруківка',
-  '#': 'Будинок',
-  W: 'Віз',
-  B: 'Бочки',
-  T: 'Тюки',
+export function terrainName(cell: Cell) {
+  return cell.object ? catalog.objects[cell.object].name : catalog.terrain[cell.terrain].name
 }
 
 export const boardWidth = 926, boardHeight = 562
@@ -91,7 +88,7 @@ function masonry(ctx: Brush, lamp: 'left' | 'right' | undefined) {
   }
 }
 
-function cargo(ctx: Brush, kind: Terrain) {
+function cargo(ctx: Brush, kind: MapObjectId) {
   function block(x: number, y: number, w: number, h: number, color: string) {
     ctx.fillStyle = color
     ctx.fillRect(x, y, w, h)
@@ -101,7 +98,7 @@ function cargo(ctx: Brush, kind: Terrain) {
   ctx.shadowOffsetY = 5
   block(-20, -12, 40, 28, '#171515')
   ctx.shadowBlur = ctx.shadowOffsetY = 0
-  if (kind === 'B') {
+  if (kind === 'barrels') {
     for (const [x, y] of [
       [-11, -6],
       [10, 5],
@@ -120,7 +117,7 @@ function cargo(ctx: Brush, kind: Terrain) {
     }
     return
   }
-  if (kind === 'W') {
+  if (kind === 'cart') {
     ctx.rotate(0.16)
     block(-20, -23, 40, 40, '#261c18')
     block(-18, -21, 36, 36, '#91623d')
@@ -143,11 +140,11 @@ function cargo(ctx: Brush, kind: Terrain) {
   }
 }
 
-export function decorations(index: number, lit = false) {
-  const grass = index % 7 === 0 || index % 11 === 0
+export function decorations(index: number, items: DecorationId[]) {
+  const grass = items.includes('grass')
     ? { x: index % 2 === 0 ? -17 : 15, y: index % 3 ? 19 : -13 }
     : undefined
-  const lamp = !lit ? undefined : grass && grass.x < 0 ? 'right' : 'left'
+  const lamp = !items.includes('lantern') ? undefined : grass && grass.x < 0 ? 'right' : 'left'
   return { grass, lamp } as const
 }
 
@@ -159,7 +156,7 @@ export function paintTerrain(ctx: Brush, cells: Cell[]) {
     const { x, y } = center(cell)
     ctx.save()
     ctx.translate(x, y)
-    const open = cell.terrain === '.'
+    const open = !cell.blocksMovement
     const border = new Path2D()
     for (const { x, y } of vertices(0, 0, radius - 0.4)) border.lineTo(x, y)
     border.closePath()
@@ -188,9 +185,9 @@ export function paintTerrain(ctx: Brush, cells: Cell[]) {
     const { x, y } = center(cell)
     ctx.save()
     ctx.translate(x, y)
-    const { grass, lamp } = decorations(i, cell.lamp)
-    if (cell.terrain === '#') masonry(ctx, lamp)
-    else if (cell.terrain !== '.') cargo(ctx, cell.terrain)
+    const { grass, lamp } = decorations(i, cell.decorations)
+    if (cell.object === 'house') masonry(ctx, lamp)
+    else if (cell.object) cargo(ctx, cell.object)
     else {
       ctx.fillStyle = '#88989b85'
       ctx.fillRect(-1.5, -1.5, 3, 3)

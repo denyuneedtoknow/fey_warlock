@@ -2,8 +2,8 @@ import { expect, test } from 'vitest'
 import { session } from '../../src/app'
 import { loadContent } from '../../src/content'
 import { createBattle,apply } from '../../src/core'
-import { opportunityAttackers } from '../../src/core/opportunity'
-import { assassinRoute } from '../../src/core/assassin'
+import { opportunityAttackers } from '../../src/core/combat/opportunity'
+import { assassinRoute } from '../../src/core/enemies/assassin'
 
 const id='fighter_1', hero='dionys_1'
 function duel(hp?: number) {
@@ -31,7 +31,7 @@ test.each([
 
 test('за 2 HP Вбивця атакує один раз, коли тил закрито',()=>{
   const data=duel(2)
-  data.cells.A4.terrain='#'
+  Object.assign(data.cells.A4, {object: 'house', blocksMovement: true, blocksSight: true})
   const rolls=[1,20,10,3]
   const game=session(data,()=>rolls.shift()!)
   expect(game.view.participants[1].hex).toBe('B4')

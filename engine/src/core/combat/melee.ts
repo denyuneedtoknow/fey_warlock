@@ -7,12 +7,12 @@ import {
   type Strike,
   type Unit,
   type Weapon,
-} from '../contracts'
+} from '../../contracts'
+import { direction, distance, facingToward, neighbors, pushPlan } from '../board/hex'
+import { canSee } from '../board/navigation'
+import { relocate } from '../board/sight'
+import { cancelWatch, rangedWeapon, threatened } from '../enemies/archer'
 import { attackDice, attackResult, resolveRoll } from './dice'
-import { canSee } from './navigation'
-import { relocate } from './sight'
-import { cancelWatch, rangedWeapon, threatened } from './archer'
-import { direction, distance, facingToward, neighbors, pushPath } from './hex'
 
 export function meleeWeapon(profile: Profile): Weapon | undefined {
   const weapon =
@@ -101,7 +101,7 @@ export function strikeInfo(
     reaction,
     ranged,
     sneak: sneak ? (followUp ? 2 : 1) : undefined,
-    push: bite ? pushPath(state, target, axis, bite.pushHexes) : [],
+    push: bite ? pushPlan(state, target, axis, bite.pushHexes).push : [],
     chance: Math.round((bite?.pushChance ?? 0) * 100),
     knockdownOnCritical: bite?.knockdownOnCritical,
   }
@@ -167,7 +167,7 @@ function rescue(state: Battle, target: Unit) {
       continue
     if (distance(cells[dog.hex], cells[target.hex]) !== 1) {
       const next = neighbors(cells[target.hex], cells).find(
-        (cell) => cell.terrain === '.' && !units.some((u) => onField(u) && u.hex === cell.hex),
+        (cell) => !cell.blocksMovement && !units.some((u) => onField(u) && u.hex === cell.hex),
       )
       if (!next) continue
       relocate(state, dog, next.hex)

@@ -100,6 +100,74 @@ test('шкала пропорційна HP, за 1 HP лишається вид�
 
 afterEach(() => vi.unstubAllGlobals())
 
+test('Лють Головоріза показується один раз після удару й до поштовху', () => {
+  const game = gameWith(20, 1, 1, 1, 1, 12, 7, 1)
+  const queue = new BoardEvents()
+  game.attack('thug_1')
+  game.damage()
+  queue.take(game.view, true)
+  game.push(true)
+  const plan = queue.take(game.view, false)!
+  expect(plan.steps).toMatchObject([
+    { kind: 'attack', damage: 10 },
+    { kind: 'rage', actorId: 'thug_1' },
+    { kind: 'step', from: 'I5', to: 'K5' },
+  ])
+  expect(queue.take(game.view, false)?.steps).toEqual([])
+})
+
+test.each([false, true])(
+  'Стрільці лютують синхронно й повертаються до звичного розміру, зменшений рух %s',
+  (reduced) => {
+    vi.stubGlobal('matchMedia', () => ({ matches: reduced }))
+    const data = loadContent()
+    data.spawns[3] = { ...data.spawns[4], instanceId: 'archer_2', hex: 'F2' }
+    const faces = [20, 1, 1, 1, 1, 20, 10, 10]
+    const game = session(data, () => faces.shift()!)
+    game.attack('thug_1')
+    game.damage()
+    const plan = new BoardEvents().take(game.view, false)!
+    const [hit, first, second] = plan.steps
+    expect(first.kind).toBe('rage')
+    expect(second.kind).toBe('rage')
+    expect(first.start).toBe(hit.duration)
+    expect(second.start).toBe(first.start)
+    const tokens = new Map(
+      ['archer_1', 'archer_2'].map((id, i) => [
+        id,
+        { x: 200 + i * 100, y: 120, setScale: vi.fn() } as unknown as GameObjects.Container,
+      ]),
+    )
+    const layer = brush()
+    const label = {
+      setOrigin: vi.fn().mockReturnThis(),
+      setScale: vi.fn().mockReturnThis(),
+      setDepth: vi.fn().mockReturnThis(),
+      setAlpha: vi.fn(),
+    }
+    const scene = { add: { graphics: () => layer, text: () => label } } as unknown as Scene
+    const points = new Map([
+      ['B5', { x: 10, y: 10 }],
+      ['I5', { x: 200, y: 10 }],
+    ])
+    const fx = new CombatEffects(scene, points, tokens, 2, vi.fn())
+    const finish = vi.fn()
+    fx.play(plan, false, finish)
+    if (reduced) {
+      for (const token of tokens.values()) expect(token.setScale).not.toHaveBeenCalled()
+      expect(layer.fillCircle).not.toHaveBeenCalled()
+    } else {
+      fx.update(first.start + first.duration / 2)
+      for (const token of tokens.values()) expect(token.setScale).toHaveBeenLastCalledWith(2.2)
+      expect(layer.fillStyle).toHaveBeenCalledWith(0xff1824, 0.5)
+      expect(layer.fillCircle).toHaveBeenCalledTimes(2)
+      fx.update(first.duration / 2 + 20)
+      for (const token of tokens.values()) expect(token.setScale).toHaveBeenLastCalledWith(2)
+    }
+    expect(finish).toHaveBeenCalledOnce()
+  },
+)
+
 test.each([false, true])('удар після Ривка, зміна HP й зникнення числа, зменшений рух %s', (reduced) => {
   vi.stubGlobal('matchMedia', () => ({ matches: reduced }))
   const game = gameWith(10, 2, 19, 7, 1, 14, 4)

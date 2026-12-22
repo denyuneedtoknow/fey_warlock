@@ -1,0 +1,16 @@
+{
+  "$schema": "../schemas/terrain-catalog.schema.json",
+  "terrain": {
+    ".": { "name": "Бруківка", "blocksMovement": false, "blocksSight": false }
+  },
+  "objects": {
+    "house": { "name": "Будинок", "blocksMovement": true, "blocksSight": true },
+    "cart": { "name": "Віз", "blocksMovement": true, "blocksSight": true },
+    "barrels": { "name": "Бочки", "blocksMovement": true, "blocksSight": true },
+    "bales": { "name": "Тюки", "blocksMovement": true, "blocksSight": true }
+  },
+  "decorations": {
+    "grass": { "name": "Трава" },
+    "lantern": { "name": "Ліхтар", "requiresObject": "house" }
+  }
+}

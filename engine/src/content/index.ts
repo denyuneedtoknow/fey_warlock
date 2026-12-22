@@ -1,6 +1,10 @@
 import Ajv2020, { type ValidateFunction } from 'ajv/dist/2020.js'
-import type { Cell, Content, Profile, Side, Spawn, Terrain } from '../contracts'
-import { direction } from '../core/hex'
+import type { Cell, Content, Profile, Side, Spawn } from '../contracts'
+import { direction } from '../core/board/hex'
+import { ContentError } from './error'
+import { migrateMap, readMap, type LayeredMap, type LegacyMap } from './map'
+import terrainCatalog from '../../../content/terrain/catalog.json'
+import terrainSchema from '../../../content/schemas/terrain-catalog.schema.json'
 import encounterSchema from '../../../content/schemas/encounter.schema.json'
 import catalogSchema from '../../../content/schemas/item-catalog.schema.json'
 import heroSchema from '../../../content/schemas/hero.schema.json'
@@ -13,17 +17,20 @@ import thug from '../../../content/enemies/thug.json'
 import cautious_fighter from '../../../content/enemies/cautious_fighter.json'
 import archer from '../../../content/enemies/archer.json'
 
+export { ContentError, readMap }
+
 const encounterFile = 'encounters/street_ambush.json'
 export const sources = {
   street_ambush,
+  terrainCatalog,
   catalog,
   heroes: { dionys, shyp },
   enemies: { thug, cautious_fighter, archer },
 }
 export type Placement = Omit<Spawn, 'side'>
-export type Encounter = Omit<typeof street_ambush, '$schema' | 'enemies'> & {
+export type Encounter = Omit<typeof street_ambush, '$schema' | 'enemies' | 'map'> & {
   $schema?: string
-  map: { lamps?: string[] }
+  map: LayeredMap
   enemies: Placement[]
 }
 
@@ -35,20 +42,9 @@ const validate = {
   draft: ajv.compile(draftSchema),
   encounter: ajv.compile(encounterSchema),
   catalog: ajv.compile(catalogSchema),
+  terrain: ajv.compile(terrainSchema),
   heroes: ajv.compile(heroSchema),
   enemies: ajv.compile(enemySchema),
-}
-
-export class ContentError extends Error {
-  constructor(
-    readonly file: string,
-    readonly path: string,
-    readonly code: string,
-    detail: string,
-  ) {
-    super(`content/${file} · ${path} — ${detail}`)
-    this.name = 'ContentError'
-  }
 }
 
 function checkSchema(file: string, data: unknown, validator: ValidateFunction) {
@@ -169,34 +165,6 @@ function readProfiles(data: typeof sources): Content['profiles'] {
   return profiles
 }
 
-export function houseLamps({ rows, lamps }: Encounter['map']): string[] {
-  if (lamps) return lamps
-  // Мапи до появи вибору ліхтарів мали фіксовані позиції за індексом гекса.
-  const width = rows[0].length
-  return [1, 5, 9, 12, 22, 72, 83, 94]
-    .filter((i) => rows[Math.floor(i / width)]?.[i % width] === '#')
-    .map((i) => String.fromCharCode(65 + (i % width)) + (Math.floor(i / width) + 1))
-}
-
-export function readMap(map: Encounter['map'], file = encounterFile): Content['cells'] {
-  const { rows } = map
-  const cells: Content['cells'] = {}
-  rows.forEach((row, r) => {
-    if (row.length !== rows[0].length)
-      throw new ContentError(file, `map.rows[${r}]`, 'width', 'ряди мають різну ширину')
-    Array.from(row).forEach((terrain, x) => {
-      const hex = String.fromCharCode(65 + x) + (r + 1)
-      cells[hex] = { hex, q: x - Math.floor(r / 2), r, terrain: terrain as Terrain }
-    })
-  })
-  houseLamps(map).forEach((hex, i) => {
-    if (cells[hex]?.terrain !== '#')
-      throw new ContentError(file, `map.lamps[${i}]`, 'lamp', `на ${hex} немає будинку`)
-    cells[hex].lamp = true
-  })
-  return cells
-}
-
 function checkSpawns(
   file: string,
   encounter: Encounter,
@@ -213,7 +181,7 @@ function checkSpawns(
 
   function ground(hex: string, path: string): Cell {
     if (!cells[hex]) fail(path, 'bounds', `${hex} за межами карти`)
-    if (cells[hex].terrain !== '.') fail(path, 'obstacle', `${hex} заблоковано перешкодою`)
+    if (cells[hex].blocksMovement) fail(path, 'obstacle', `${hex} заблоковано перешкодою`)
     return cells[hex]
   }
 
@@ -276,7 +244,7 @@ function checkSpawns(
         const budget = profile.speedFt * (profile.features?.dash?.movementMultiplier ?? 1)
         // Лише до першого ходу точно відома стартова позиція.
         checkPath(order.path, field + '.path', order.turn === 1 ? hex : undefined, budget)
-      } else if (order.action !== 'wait') ground(order.hex, field + '.hex')
+      } else if ('hex' in order) ground(order.hex, field + '.hex')
     })
     if (openingPath) checkPath(openingPath, `enemies[${i}].openingPath`, hex, profile.speedFt)
   })
@@ -286,12 +254,19 @@ function checkSpawns(
 export function loadContent(source = sources): Content {
   const data = structuredClone(source)
   checkFile(encounterFile, data.street_ambush, validate.encounter)
-  return assemble(encounterFile, data.street_ambush, data)
+  return assemble(encounterFile, normalize(data.street_ambush, encounterFile), data)
+}
+
+// Перетворюємо тільки перевірену копію. Старий файл або запис у браузері лишається цілим.
+function normalize(value: unknown, file: string): Encounter {
+  const encounter = value as Encounter | (Omit<Encounter, 'map'> & { map: LegacyMap })
+  if ('rows' in encounter.map) return { ...encounter, formatVersion: 2, map: migrateMap(encounter.map, file) }
+  return encounter as Encounter
 }
 
 export function readEncounter(value: unknown, draft = false) {
   checkSchema('encounter.json', value, draft ? validate.draft : validate.encounter)
-  const encounter = structuredClone(value) as Encounter
+  const encounter = normalize(structuredClone(value), 'encounter.json')
   const content = assemble('encounter.json', encounter, structuredClone(sources))
   return { encounter, content }
 }
@@ -300,7 +275,8 @@ function assemble(file: string, encounter: Encounter, data: typeof sources): Con
   const { catalog } = data
   checkFile('items/catalog.json', catalog, validate.catalog)
   const profiles = readProfiles(data)
-  const cells = readMap(encounter.map, file)
+  checkSchema('terrain/catalog.json', data.terrainCatalog, validate.terrain)
+  const cells = readMap(encounter.map, file, data.terrainCatalog)
   const spawns = checkSpawns(file, encounter, data, cells, profiles)
   return {
     id: encounter.id,

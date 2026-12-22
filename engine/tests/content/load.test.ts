@@ -1,15 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import { loadContent, sources } from '../../src/content'
-import { neighbors } from '../../src/core/hex'
+import { neighbors } from '../../src/core/board/hex'
 
 describe('Солоний провулок', () => {
   it('відтворює усі 96 гексів, погляди й порядок учасників', () => {
     const { cells, spawns, profiles, items } = loadContent()
     expect(Object.keys(cells)).toHaveLength(96)
-    expect(cells.B5).toEqual({ hex: 'B5', terrain: '.', q: -1, r: 4 })
-    expect(cells.C6).toEqual({ hex: 'C6', terrain: '.', q: 0, r: 5 })
+    expect(cells.B5).toMatchObject({ hex: 'B5', terrain: '.', q: -1, r: 4 })
+    expect(cells.C6).toMatchObject({ hex: 'C6', terrain: '.', q: 0, r: 5 })
+    const symbols = { house: '#', cart: 'W', barrels: 'B', bales: 'T' }
     const rows = Array.from({ length: 8 }, (_, r) =>
-      Array.from('ABCDEFGHIJKL', (x) => cells[x + (r + 1)].terrain).join(''),
+      Array.from('ABCDEFGHIJKL', (x) => {
+        const { object, terrain } = cells[x + (r + 1)]
+        return object ? symbols[object] : terrain
+      }).join(''),
     )
     expect(rows).toEqual([
       '######...###',
@@ -21,9 +25,7 @@ describe('Солоний провулок', () => {
       '##........##',
       '##...B....##',
     ])
-    expect(
-      spawns.map((s) => [s.side, s.instanceId, profiles[s.profileId].symbol, s.hex, s.facing]),
-    ).toEqual([
+    expect(spawns.map((s) => [s.side, s.instanceId, profiles[s.profileId].symbol, s.hex, s.facing])).toEqual([
       ['heroes', 'dionys_1', '@', 'B5', 0],
       ['heroes', 'shyp_1', 'd', 'C6', 0],
       ['enemies', 'thug_1', 'g', 'I5', 3],
@@ -45,7 +47,7 @@ describe('Солоний провулок', () => {
     const visited = new Set([cells.B5])
     for (const cell of visited) {
       for (const next of neighbors(cell, cells)) {
-        if (next.terrain === '.') visited.add(next)
+        if (!next.blocksMovement) visited.add(next)
       }
     }
     expect(visited.size).toBe(71)
@@ -85,8 +87,8 @@ const invalid: InvalidCase[] = [
     'heroes[1].preferredTargetId',
     (d) => Object.assign(d.street_ambush.heroes[1], { preferredTargetId: 'thug_1' }),
   ],
-  ['schema', 'map.rows[0]', (d) => (d.street_ambush.map.rows[0] = '######...?##')],
-  ['width', 'map.rows[1]', (d) => (d.street_ambush.map.rows[1] = '...')],
+  ['schema', 'map.terrain[0]', (d) => (d.street_ambush.map.terrain[0] = '######...?##')],
+  ['width', 'map.terrain[1]', (d) => (d.street_ambush.map.terrain[1] = '...')],
   ['duplicate_id', 'enemies[0].instanceId', (d) => (d.street_ambush.enemies[0].instanceId = 'dionys_1')],
   ['profile', 'heroes[0].profileId', (d) => (d.street_ambush.heroes[0].profileId = 'archer')],
   [
@@ -101,12 +103,7 @@ const invalid: InvalidCase[] = [
   ['budget', 'enemies[0].openingPath', (d) => (d.enemies.thug.speedFt = 20)],
   ['id_mismatch', 'id', (d) => (d.street_ambush.id = 'other')],
   ['id_mismatch', 'id', (d) => (d.heroes.shyp.id = 'pet'), 'heroes/shyp.json'],
-  [
-    'rescue_target',
-    'passives.rescue.targetId',
-    (d) => d.street_ambush.heroes.shift(),
-    'heroes/shyp.json',
-  ],
+  ['rescue_target', 'passives.rescue.targetId', (d) => d.street_ambush.heroes.shift(), 'heroes/shyp.json'],
   [
     'rescue_target',
     'passives.rescue.targetId',
@@ -116,8 +113,7 @@ const invalid: InvalidCase[] = [
   [
     'rescue_target',
     'passives.rescue.targetId',
-    (d) =>
-      d.street_ambush.heroes.push({ ...d.street_ambush.heroes[0], instanceId: 'dionys_2', hex: 'B4' }),
+    (d) => d.street_ambush.heroes.push({ ...d.street_ambush.heroes[0], instanceId: 'dionys_2', hex: 'B4' }),
     'heroes/shyp.json',
   ],
   ['duplicate_symbol', 'symbol', (d) => (d.enemies.thug.symbol = 'd'), 'enemies/thug.json'],
@@ -194,7 +190,5 @@ const invalid: InvalidCase[] = [
 it.each(invalid)('помилка %s у %s', (code, path, change, file = 'encounters/street_ambush.json') => {
   const data = structuredClone(sources)
   change(data)
-  expect(() => loadContent(data)).toThrow(
-    expect.objectContaining({ name: 'ContentError', file, path, code }),
-  )
+  expect(() => loadContent(data)).toThrow(expect.objectContaining({ name: 'ContentError', file, path, code }))
 })

@@ -1,7 +1,7 @@
-import { onField } from '../contracts'
-import type { Battle, Hex } from '../contracts'
+import { onField } from '../../contracts'
+import type { Battle, Hex } from '../../contracts'
+import { distance, visible } from '../board/hex'
 import { meleeWeapon } from './melee'
-import { distance, visible } from './hex'
 
 // Атака виникає перед виходом із досяжності. Окремі кроки маршруту
 // перевіряються незалежно, зокрема коли персонаж проходить гекс транзитом.

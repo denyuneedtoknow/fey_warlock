@@ -2,8 +2,8 @@ import { expect, test } from 'vitest'
 import { session } from '../../src/app'
 import { loadContent } from '../../src/content'
 import { apply, createBattle } from '../../src/core'
-import { assassinRoute } from '../../src/core/assassin'
-import { canSee } from '../../src/core/navigation'
+import { assassinRoute } from '../../src/core/enemies/assassin'
+import { canSee } from '../../src/core/board/navigation'
 
 const hero = 'dionys_1',
   dog = 'shyp_1',
@@ -166,12 +166,12 @@ test('перевіривши порожній гекс, Вбивця витра�
   expect(next.melee?.strike.targetId).toBe(dog)
 })
 
-test('без спостереження та сліду Вбивця не вгадує приховану позицію', () => {
+test('без спостереження та сліду Вбивця з живим союзником спершу чекає', () => {
   const data = loadContent()
-  data.spawns = data.spawns.filter((u) => [hero, assassin].includes(u.instanceId))
+  data.spawns = data.spawns.filter((u) => [hero, assassin, archer].includes(u.instanceId))
   data.spawns[0].hex = 'H8'
   data.spawns[1].hex = 'B3'
-  const { game, fighter } = battle([1, 20], data)
+  const { game, fighter } = battle([10, 20, 1], data)
   expect(fighter().hex).toBe('B3')
   expect(game.view.events).toEqual([{ kind: 'wait', actorId: assassin, round: 1, reason: 'lostSight' }])
 })

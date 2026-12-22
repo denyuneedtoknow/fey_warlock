@@ -27,7 +27,7 @@ export function orderError(unit: Placement, draft: DraftOrder) {
   if (draft.original !== draft.turn && unit.orders?.some((o) => o.turn === draft.turn))
     return 'На цей хід уже є наказ.'
   if (draft.action === 'route') return draft.path?.length ? undefined : 'Додайте перший крок на полі.'
-  if (draft.action !== 'wait' && !draft.hex) return 'Виберіть гекс на полі.'
+  if ((draft.action === 'move' || draft.action === 'watch') && !draft.hex) return 'Виберіть гекс на полі.'
 }
 
 export function saveOrder(unit: Placement, draft: DraftOrder) {
@@ -38,17 +38,20 @@ export function saveOrder(unit: Placement, draft: DraftOrder) {
   if (action === 'route') {
     orders.push({ turn, action, path: [...draft.path!] })
     if (turn === 1) delete unit.openingPath
-  } else orders.push(action === 'wait' ? { turn, action } : { turn, action, hex: hex! })
+  } else
+    orders.push(action === 'wait' || action === 'search' ? { turn, action } : { turn, action, hex: hex! })
   orders.sort((a, b) => a.turn - b.turn)
 }
 
 const actions = {
   wait: 'Завершити хід',
+  search: 'Шукати ворога',
   move: 'Вийти на гекс',
   route: 'Пройти маршрутом',
   watch: 'Взяти на приціл',
 }
 const hints = {
+  search: 'Шукає до зустрічі з героєм або нового наказу. Може атакувати того ж ходу.',
   wait: 'Ворог пропустить цей хід. Реакція залишається.',
   move: 'Потім ШІ може продовжити рух та атакувати в межах цього ходу.',
   route: 'Збережіть маршрут у наказі. Після останнього кроку ШІ продовжить хід.',
@@ -62,9 +65,9 @@ export function orderPanel(unit: Placement, name: string, draft: DraftOrder) {
         const text =
           o.action === 'route'
             ? 'Шлях до ' + o.path.at(-1)
-            : o.action === 'wait'
-              ? actions.wait
-              : (o.action === 'move' ? 'Вийти на ' : 'Приціл на ') + o.hex
+            : 'hex' in o
+              ? (o.action === 'move' ? 'Вийти на ' : 'Приціл на ') + o.hex
+              : actions[o.action]
         return `<div class="ed-order-row">
       <button data-edit="${o.turn}" aria-pressed="${o.turn === draft.original}" title="Редагувати наказ">
       <b>${o.turn}</b>${text}</button>
@@ -76,7 +79,7 @@ export function orderPanel(unit: Placement, name: string, draft: DraftOrder) {
     .map(([id, label]) => `<option value="${id}" ${draft.action === id ? 'selected' : ''}>${label}</option>`)
     .join('')
   const target =
-    draft.action === 'wait'
+    draft.action === 'wait' || draft.action === 'search'
       ? ''
       : draft.action === 'route'
         ? `<div class="ed-path">

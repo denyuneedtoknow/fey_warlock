@@ -1,5 +1,5 @@
-import type { Hit, Roll, RollMode, RollSpec, Unit } from '../contracts'
-import { dice } from '../contracts'
+import type { Hit, Roll, RollMode, RollSpec, Unit } from '../../contracts'
+import { dice } from '../../contracts'
 
 export function rollMode(advantage: boolean, disadvantage: boolean): RollMode {
   if (advantage === disadvantage) return 'normal'

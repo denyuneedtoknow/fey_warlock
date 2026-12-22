@@ -1,4 +1,4 @@
-import { onField, type Battle, type Hex, type Unit } from '../contracts'
+import { onField, type Battle, type Hex, type Unit } from '../../contracts'
 import { distance } from './hex'
 import { canSee } from './navigation'
 
@@ -11,14 +11,14 @@ export function relocate(state: Battle, mover: Unit, to: Hex) {
     if (other.side === mover.side || !onField(other)) continue
     const enemy = mover.side === 'enemies' ? mover : other
     const hero = mover.side === 'heroes' ? mover : other
-    if (
-      enemy.profileId !== 'cautious_fighter' &&
-      !state.content.profiles[enemy.profileId].features?.overwatch
-    )
-      continue
     const id = hero.instanceId
     const last = enemy.lastSeen?.[id]
     if (canSee(state, enemy.hex, hero.hex)) {
+      if (enemy.turnsWithoutSight) enemy.turnsWithoutSight = 0
+      if (enemy.search) {
+        enemy.search = undefined
+        state.events.push({ kind: 'search', actorId: enemy.instanceId, reason: 'found' })
+      }
       if (last) forgetPosition(enemy, id)
       continue
     }

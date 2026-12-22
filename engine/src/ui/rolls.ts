@@ -55,7 +55,14 @@ export function blastDescription(roll: Roll & { hit?: Hit }) {
   return options[(roll.kept - 1) % options.length].replace('{damage}', String(roll.total))
 }
 
+export function pushBlockedText(block: NonNullable<Shot['pushBlocked']>) {
+  if (block.kind === 'edge') return 'Поштовх неможливий — край поля'
+  if (block.kind === 'occupied') return `Поштовх неможливий — гекс ${block.hex} зайнятий`
+  return `Поштовх неможливий — перешкода на ${block.hex}`
+}
+
 function route(shot: Shot) {
+  if (shot.pushBlocked) return pushBlockedText(shot.pushBlocked)
   return shot.push.length
     ? `Поштовх за провалу ряткидка Сили (DC ${shot.pushDc}) · ` + shot.push.join(' → ')
     : 'Поштовх недоступний'

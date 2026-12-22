@@ -20,7 +20,7 @@ import './style.css'
 
 const storageKey = 'fey-warlock.editor.v1'
 
-export function mountEditor(root: HTMLElement) {
+export function mountEditor(root: HTMLElement, libraryNotice = '') {
   document.title = 'Редактор мап · Fey Warlock'
   const editor = document.createElement('div')
   editor.className = 'editor'
@@ -56,7 +56,7 @@ export function mountEditor(root: HTMLElement) {
     history.current.id = map.id
     history.current.name = map.name
     refreshTitle()
-    saveDraft('Мапу «' + map.name + '» збережено в «Мої мапи»')
+    saveDraft('Збережено у content/encounters/' + map.id + '.json')
   })
   let tool = 'select'
   let selected: Placement | undefined
@@ -67,12 +67,12 @@ export function mountEditor(root: HTMLElement) {
     status.textContent = text
     status.classList.toggle('ed-error', error)
   }
-  function saveDraft(notice = 'Чернетку збережено в браузері') {
+  function saveDraft(fileNotice?: string) {
     try {
       localStorage.setItem(storageKey, JSON.stringify(history.current))
-      message(notice)
+      message(fileNotice ?? 'Чернетку збережено в браузері')
     } catch {
-      message('Автозбереження недоступне. Експортуйте JSON.', true)
+      message('Авточернетка недоступна. ' + (fileNotice ?? 'Експортуйте JSON.'), true)
     }
   }
   function choose(next = 'select', unit?: Placement) {
@@ -90,7 +90,7 @@ export function mountEditor(root: HTMLElement) {
     if (draft?.action === 'watch')
       return 'Зеленим позначено гекси під обстрілом зі стартової позиції. Виберіть гекс.'
     if (draft)
-      return draft.action === 'wait'
+      return draft.action === 'wait' || draft.action === 'search'
         ? 'Вкажіть номер власного ходу ворога та додайте наказ.'
         : 'Клацніть гекс на полі й збережіть наказ. На ходах без наказів діє звичайний ШІ.'
     if (layer === 'move') return 'Базовий рух за хід без Ривка й телепортації.'
@@ -99,7 +99,7 @@ export function mountEditor(root: HTMLElement) {
     if (selected) return 'Клік на бруківці перемістить персонажа. Esc знімає вибір.'
     if (tool === 'select') return 'Виберіть персонажа на полі або інструмент. ПКМ стирає об’єкт.'
     if (tool === 'erase') return 'Проведіть по полю, щоб стерти перешкоди або ворогів.'
-    if (tool === '#') return 'Поставте будинок без ліхтаря або клацніть наявний, щоб прибрати ліхтар.'
+    if (tool === 'house') return 'Поставте будинок без ліхтаря або клацніть наявний, щоб прибрати ліхтар.'
     if (tool === 'litHouse')
       return 'Поставте будинок або додайте ліхтар до наявного. Ліхтар буде з боку, вільного від трави.'
     if (isTileBrush(tool)) return 'Затисніть ЛКМ, щоб малювати. ПКМ стирає. Ctrl / ⌘ Z скасовує.'
@@ -240,12 +240,12 @@ export function mountEditor(root: HTMLElement) {
         const error = routeStep(content, selected, draft, hex)
         if (error) message(error, true)
         else message('')
-      } else if (draft.action === 'wait') {
+      } else if (draft.action === 'wait' || draft.action === 'search') {
         if (unit && map.enemies.includes(unit)) {
           choose('select', unit)
           draft = draftOrder(unit)
         }
-      } else if (content.cells[hex].terrain === '.') draft.hex = hex
+      } else if (!content.cells[hex].blocksMovement) draft.hex = hex
       else {
         draft.hex = undefined
         message('Для наказу виберіть прохідний гекс.', true)
@@ -457,6 +457,6 @@ export function mountEditor(root: HTMLElement) {
       step(e.shiftKey || e.code === 'KeyY')
     }
   })
-  message(notice || 'Солоний провулок · Оригінал')
+  message(libraryNotice || notice || 'Солоний провулок · Оригінал')
   render()
 }

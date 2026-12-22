@@ -11,19 +11,20 @@ const action = (id: string, image: Parameters<typeof icon>[0], label: string) =>
   `<button data-action="${id}" title="${label}" aria-label="${label}">${icon(image)}<span>${label}</span></button>`
 
 export function isTileBrush(id: string): id is TileBrush {
-  return id === 'litHouse' || Object.hasOwn(terrainName, id)
+  return id === 'litHouse' || id === '.' || Object.hasOwn(sources.terrainCatalog.objects, id)
 }
 
 export function tileLabel(cell: Cell) {
-  return cell.lamp ? 'Будинок з ліхтарем' : terrainName[cell.terrain]
+  return cell.decorations.includes('lantern') ? 'Будинок з ліхтарем' : terrainName(cell)
 }
 
 export function layout(content: Content) {
-  const brushes: TileBrush[] = ['.', '#', 'litHouse', 'W', 'B', 'T']
+  const brushes: TileBrush[] = ['.', 'house', 'litHouse', 'cart', 'barrels', 'bales']
+  const { terrain, objects } = sources.terrainCatalog
   const tools = brushes.map((id) => {
-    const name = id === 'litHouse' ? 'З ліхтарем' : terrainName[id]
-    const title = id === 'litHouse' ? 'Будинок з ліхтарем' : id === '#' ? 'Будинок без ліхтаря' : name
-    return `<button data-tool="${id}" title="${title}" aria-label="${title}"><canvas width="120" height="136" aria-hidden="true"></canvas>${name}</button>`
+    const name = id === 'litHouse' ? 'З ліхтарем' : id === '.' ? terrain[id].name : objects[id].name
+    const title = id === 'litHouse' ? 'Будинок з ліхтарем' : id === 'house' ? 'Будинок без ліхтаря' : name
+    return `<button data-tool="${id}" title="${escape(title)}" aria-label="${escape(title)}"><canvas width="120" height="136" aria-hidden="true"></canvas>${escape(name)}</button>`
   })
   const units = (profiles: object) =>
     Object.keys(profiles)
@@ -86,7 +87,21 @@ export function previews(root: HTMLElement) {
     const ctx = canvas.getContext('2d')!
     ctx.scale(1.7, 1.7)
     ctx.translate(-30, -30)
-    paintTerrain(ctx, [{ hex: 'A1', q: 0, r: 0, terrain: lamp ? '#' : brush, lamp }])
+    const object = lamp ? 'house' : brush === '.' ? undefined : brush
+    const { terrain, objects } = sources.terrainCatalog
+    const { blocksMovement, blocksSight } = object ? objects[object] : terrain['.']
+    paintTerrain(ctx, [
+      {
+        hex: 'A1',
+        q: 0,
+        r: 0,
+        terrain: '.',
+        object,
+        decorations: lamp ? ['lantern'] : [],
+        blocksMovement,
+        blocksSight,
+      },
+    ])
   }
 }
 

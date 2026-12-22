@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest'
 import { loadContent } from '../../src/content'
-import { settle } from '../../src/core/turns'
+import { settle } from '../../src/core/battle/turns'
 import { apply, createBattle } from '../../src/core'
-import { opportunityAttackers } from '../../src/core/opportunity'
+import { opportunityAttackers } from '../../src/core/combat/opportunity'
 
 test('сусідство саме по собі не провокує атаку, вихід провокує до кроку', () => {
   const state = createBattle(loadContent(), [20, 1, 1, 1, 1])

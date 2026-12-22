@@ -2,8 +2,8 @@ import { expect, test } from 'vitest'
 import { session } from '../../src/app'
 import { loadContent } from '../../src/content'
 import { apply, createBattle, preview } from '../../src/core'
-import { strikeInfo } from '../../src/core/melee'
-import { distance } from '../../src/core/hex'
+import { strikeInfo } from '../../src/core/combat/melee'
+import { distance } from '../../src/core/board/hex'
 import type { Battle, Content } from '../../src/contracts'
 
 const hero = 'dionys_1',
@@ -181,7 +181,9 @@ test('без лука немає дальніх атак і позначки', (
   move('B4')
   expect(unit(archer).watch).toBeUndefined()
   game.endTurn()
-  expect(game.view.events[0].kind).toBe('wait')
+  expect(game.view.events[0]).toMatchObject({ kind: 'search', reason: 'alone' })
+  expect(game.view.events.some((event) => event.kind === 'strike' || event.kind === 'watch')).toBe(false)
+  expect(game.view.events.at(-1)?.kind).toBe('wait')
 })
 
 test('Лють від загибелі одного із двох союзників триває два ходи, штрафи не складаються', () => {

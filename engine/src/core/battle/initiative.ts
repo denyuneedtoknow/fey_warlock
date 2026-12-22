@@ -1,5 +1,6 @@
-import { onField } from '../contracts'
-import type { Battle, Content, Initiative } from '../contracts'
+import { beginSearchTurn } from '../enemies/search'
+import { onField } from '../../contracts'
+import type { Battle, Content, Initiative } from '../../contracts'
 
 export function initiative(content: Content, rolls: readonly number[]): Initiative[] {
   if (rolls.length !== content.spawns.length) throw new Error('Потрібен один кидок на кожного учасника.')
@@ -50,8 +51,10 @@ export function advance(state: Battle): Battle {
       units[actorId].provokedBy = undefined
       continue
     }
-    const pendingOrder = unit.orders?.find(order => order.turn === turnNumber)
-    return { ...state, round, activeId: actorId, skipped, units, events, pendingOrder }
+    const pendingOrder = unit.orders?.find((order) => order.turn === turnNumber)
+    const next = { ...state, round, activeId: actorId, skipped, units, events, pendingOrder }
+    if (unit.side === 'enemies') beginSearchTurn(next, units[actorId])
+    return next
   }
   return { ...state, round, activeId: null, skipped }
 }

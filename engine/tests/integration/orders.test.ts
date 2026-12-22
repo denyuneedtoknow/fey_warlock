@@ -3,7 +3,7 @@ import ambush from '../../../content/encounters/scripted_ambush.json'
 import { session } from '../../src/app'
 import type { EnemyOrder } from '../../src/contracts'
 import { newMap, openMap, paint, place } from '../../src/editor/model'
-import { canSee } from '../../src/core/navigation'
+import { canSee } from '../../src/core/board/navigation'
 import { prepareBattle } from '../../src/core'
 
 function arena(profile: string, hex: string, ...orders: EnemyOrder[]) {
@@ -27,7 +27,7 @@ test('Вбивця чекає перший хід, виходить з-за во
     { turn: 1, action: 'wait' },
     { turn: 2, action: 'move', hex: 'B3' },
   )
-  for (const hex of ['C3', 'D3', 'E3', 'F3']) paint(map, hex, 'B')
+  for (const hex of ['C3', 'D3', 'E3', 'F3']) paint(map, hex, 'barrels')
   const start = prepareBattle(openMap(map).content, [12, 8, 19])
   for (const hero of map.heroes) expect(canSee(start, 'C2', hero.hex)).toBe(false)
   const { game, enemy } = play(map)
@@ -84,7 +84,7 @@ test('приціл спливає на наступному власному х�
 
 test('звичайна втрата видимості не пересуває заданий приціл, промах по Стрільцю скасовує його', () => {
   const map = arena('archer', 'H5', { turn: 1, action: 'watch', hex: 'F5' })
-  paint(map, 'C4', 'W')
+  paint(map, 'C4', 'cart')
   const { game, enemy } = play(map)
   game.plan('B4')
   game.confirm()
@@ -170,7 +170,7 @@ test('Стрілець на другому ході виконує задани�
 
 test('прихований Вбивця виходить за наказом і далі шукає тил сам', () => {
   const map = arena('cautious_fighter', 'C2', { turn: 1, action: 'route', path: ['B2', 'B3'] })
-  for (const hex of ['C3', 'D3', 'E3', 'F3']) paint(map, hex, 'B')
+  for (const hex of ['C3', 'D3', 'E3', 'F3']) paint(map, hex, 'barrels')
   const { game } = play(map)
   expect(game.view.events[1]).toMatchObject({ kind: 'move', from: 'C2', path: ['B2', 'B3'] })
   expect(game.view.events[2]).toMatchObject({ kind: 'move', from: 'B3' })

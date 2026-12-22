@@ -14,7 +14,7 @@ function mountFight(root: HTMLElement, content: ReturnType<typeof loadContent>) 
 }
 
 const board = vi.hoisted(() => ({ rightClick: vi.fn(), pick: vi.fn(), draw: vi.fn() }))
-vi.mock('../../src/ui/terrain', () => ({ terrainName: {} }))
+vi.mock('../../src/ui/terrain', () => ({ terrainName: () => 'Перешкода' }))
 vi.mock('../../src/ui/board', () => ({
   Alley: class {
     constructor(_view: View, handlers: object) {
@@ -178,6 +178,43 @@ test('від вибору ворога до двох променів, пошт�
       'Ряткидок Сили · 1d20 [10] +2 (Сила) = 12 проти DC 14 · Провал · I5 → J5 → K5',
     )
   } finally {
+    random.mockRestore()
+    unmount()
+    root.remove()
+  }
+})
+
+test('копія журналу показує шкоду перед Люттю та пояснює блокування лише для живої цілі', async () => {
+  const data = loadContent()
+  data.cells.J5.blocksMovement = true
+  const root = document.createElement('div')
+  document.body.append(root)
+  const random = vi.spyOn(Math, 'random').mockReturnValue(0.65).mockReturnValueOnce(0.99)
+  const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
+  const unmount = mountFight(root, data)
+  const click = (cmd: string) => root.querySelector<HTMLElement>(`[data-click="${cmd}"]`)!.click()
+  try {
+    click('spell')
+    const reason = 'Поштовх неможливий — перешкода на J5'
+    for (let i = 0; i < 2; i++) {
+      board.pick('I5')
+      expect(root.querySelector('dialog')?.textContent).toContain(reason)
+      click('attack')
+      click('damage')
+      click('close')
+    }
+    click('log')
+    click('copyLog')
+    await Promise.resolve()
+    const lines = write.mock.calls[0][0].split('\n')
+    const damage = lines.findIndex((s) => s.includes('Шкода · 1d10 [7]'))
+    const rage = lines.indexOf('Головоріз впадає в лють')
+    expect(damage).toBeGreaterThan(0)
+    expect(rage).toBeGreaterThan(damage)
+    expect(lines.filter((s) => s.includes(reason))).toHaveLength(1)
+    expect(lines.findIndex((s) => s.includes(reason))).toBeLessThan(lines.findIndex((s) => s.includes('Вибув')))
+  } finally {
+    write.mockRestore()
     random.mockRestore()
     unmount()
     root.remove()

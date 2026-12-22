@@ -1,0 +1,157 @@
+import type { Battle, Command, Preview, Result } from '../../contracts'
+import { previewMove } from '../board/heroMovement'
+import { direction, facingToward } from '../board/hex'
+import { relocate } from '../board/sight'
+import { resolveRoll, validFaces } from '../combat/dice'
+import { beginStrike, biteTargets, resolveStrike, triggerRage } from '../combat/melee'
+import { cancelWatch } from '../enemies/archer'
+import { applyBlast, blastError } from '../spells/blast'
+import { mistyStepInfo } from '../spells/mistyStep'
+import { advance } from './initiative'
+import { afterHeroMove, settle, triggerWatch } from './turns'
+
+export function preview(state: Battle, command: Command): Preview {
+  if (command.attemptId !== state.attemptId || command.revision !== state.revision) {
+    return { ok: false, reason: 'Стан поля змінився. Повтори вибір.' }
+  }
+  if (state.retreatCheck || command.type === 'retreatRoll') {
+    if (
+      command.type === 'retreatRoll' &&
+      state.retreatCheck?.actorId === command.actorId &&
+      Number.isInteger(command.face) &&
+      command.face >= 1 &&
+      command.face <= 20
+    )
+      return { ok: true, path: [], costFt: 0 }
+    return { ok: false, reason: 'Недопустима перевірка Відступу.' }
+  }
+  if (command.type === 'meleeRoll') {
+    const melee = state.melee
+    if (melee && command.actorId === melee.strike.attackerId && validFaces(melee.spec, command.faces))
+      return { ok: true, path: [], costFt: 0 }
+    return { ok: false, reason: 'Немає такого кидка атаки.' }
+  }
+  if (state.melee) return { ok: false, reason: 'Завершіть атаку.' }
+  const actor = state.units[command.actorId]
+  if (!actor || actor.side !== 'heroes' || actor.hp <= 0) {
+    return { ok: false, reason: 'Вибери активного героя.' }
+  }
+  if (state.activeId !== actor.instanceId) {
+    return { ok: false, reason: 'Зараз хід іншого героя.' }
+  }
+  if (command.type === 'blast') {
+    const reason = blastError(state, command.choice)
+    return reason ? { ok: false, reason } : { ok: true, path: [], costFt: 0 }
+  }
+  if (state.cast) return { ok: false, reason: 'Завершіть Потойбічний Постріл.' }
+  if (command.type === 'mistyStep') {
+    const step = mistyStepInfo(state)
+    if (!step || step.blocked)
+      return { ok: false, reason: step?.blocked ?? 'Туманний Крок недоступний.' }
+    if (!step.targets.has(command.target))
+      return { ok: false, reason: 'Оберіть видимий вільний гекс у межах дальності.' }
+    return { ok: true, path: [], costFt: 0 }
+  }
+  if (command.type === 'bite' || command.type === 'distract') {
+    const strike = biteTargets(state).get(command.targetId)
+    const profile = state.content.profiles[actor.profileId]
+    if (
+      !strike ||
+      (command.type === 'bite' ? !validFaces(strike.attack, command.faces) : !profile.actions?.distract)
+    )
+      return { ok: false, reason: 'Виберіть сусіднього ворога для дії Шипа.' }
+    return { ok: true, path: [], costFt: 0 }
+  }
+  if (command.type === 'disengage') {
+    return actor.actionAvailable
+      ? { ok: true, path: [], costFt: 0 }
+      : { ok: false, reason: 'Дію витрачено.' }
+  }
+  if (command.type === 'endTurn') return { ok: true, path: [], costFt: 0 }
+  if (command.type === 'face') {
+    const cells = state.content.cells
+    if (!Object.hasOwn(cells, command.target) || command.target === actor.hex)
+      return { ok: false, reason: 'Вкажіть інший гекс для повороту.' }
+    return { ok: true, path: [], costFt: 0 }
+  }
+  return previewMove(state, actor, command.path)
+}
+
+export function apply(state: Battle, command: Command): Result {
+  const plan = preview(state, command)
+  if (!plan.ok) return { ok: false, state, reason: plan.reason }
+
+  const { actorId } = command
+  // Не змінюємо попередню ревізію, навіть коли один крок викликає кілька реакцій.
+  const next: Battle = {
+    ...state,
+    revision: state.revision + 1,
+    skipped: [],
+    events: [],
+    lastRoll: undefined,
+    units: Object.fromEntries(Object.entries(state.units).map(([id, unit]) => [id, { ...unit }])),
+  }
+  const actor = next.units[actorId]
+  const { cells } = next.content
+  switch (command.type) {
+    case 'blast': {
+      if (command.choice.step === 'attack') cancelWatch(next, next.units[command.choice.targetId])
+      const result = applyBlast(next, command.choice)
+      if (command.choice.step === 'damage')
+        triggerRage(result, result.units[state.cast!.pending!.shot.targetId])
+      return { ok: true, state: result }
+    }
+    case 'endTurn':
+      actor.disengaged = false
+      return { ok: true, state: settle(advance(next)) }
+    case 'face':
+      actor.facing = facingToward(cells[actor.hex], cells[command.target])
+      break
+    case 'mistyStep': {
+      const from = actor.hex
+      actor.bonusActionAvailable = false
+      actor.mistyStepsUsed = (actor.mistyStepsUsed ?? 0) + 1
+      relocate(next, actor, command.target)
+      next.events.push({ kind: 'mistyStep', actorId, from, to: actor.hex })
+      afterHeroMove(next, actor, from)
+      break
+    }
+    case 'move':
+      next.travel = plan.path
+      break
+    case 'disengage':
+      actor.disengaged = true
+      actor.actionAvailable = false
+      break
+    case 'distract': {
+      const target = next.units[command.targetId]
+      actor.actionAvailable = false
+      actor.facing = direction(cells[actor.hex], cells[target.hex])
+      target.facing = direction(cells[target.hex], cells[actor.hex])
+      target.provokedBy = actorId
+      if (target.watch && target.watch.targetId !== actorId) cancelWatch(next, target)
+      break
+    }
+    case 'bite':
+      beginStrike(next, biteTargets(next).get(command.targetId)!)
+      resolveStrike(next, command.faces)
+      break
+    case 'retreatRoll': {
+      const roll = resolveRoll({ die: 20, count: 1, mode: 'normal', bonuses: [] }, [command.face])
+      actor.retreatRolled = true
+      actor.disengaged = roll.total >= next.retreatCheck!.successMin
+      next.events.push({ kind: 'retreat', actorId, roll, success: actor.disengaged })
+      next.retreatCheck = undefined
+      break
+    }
+    case 'meleeRoll': {
+      const { strike } = state.melee!
+      resolveStrike(next, command.faces)
+      // У засідці кілька стрільців можуть прикривати один прохід.
+      if (!next.melee && strike.reaction && strike.ranged && next.activeId === strike.targetId)
+        triggerWatch(next, next.units[strike.targetId])
+      break
+    }
+  }
+  return { ok: true, state: settle(next) }
+}

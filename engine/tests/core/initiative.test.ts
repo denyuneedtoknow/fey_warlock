@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vitest'
 import { loadContent } from '../../src/content'
 import { session } from '../../src/app'
 import { createBattle, apply } from '../../src/core'
-import { facingToward } from '../../src/core/hex'
+import { facingToward } from '../../src/core/board/hex'
 
 const content = loadContent()
 const d = 'dionys_1',

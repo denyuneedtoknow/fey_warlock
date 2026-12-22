@@ -1,6 +1,7 @@
-import { onField,type Battle,type Hex,type Unit } from '../contracts'
-import { direction, neighbors } from './hex'
-import { canSee, destinations, heroes, type Approach } from './navigation'
+import { onField,type Battle,type Hex,type Unit } from '../../contracts'
+import { direction, neighbors } from '../board/hex'
+import { canSee, destinations } from '../board/navigation'
+import { heroes, type Approach } from './targets'
 
 export function fleeing(state: Battle, actor: Unit) {
   const flee = state.content.profiles[actor.profileId].features?.flee

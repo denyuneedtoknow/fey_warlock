@@ -1,0 +1,392 @@
+{
+  "$schema": "../schemas/encounter.schema.json",
+  "formatVersion": 2,
+  "id": "saved_1797801196403",
+  "name": "Вулична засідка",
+  "status": "draft",
+  "map": {
+    "layout": "odd_r",
+    "hexSizeFt": 5,
+    "terrain": [
+      "............",
+      "............",
+      "............",
+      "............",
+      "............",
+      "............",
+      "............",
+      "............"
+    ],
+    "objects": [
+      {
+        "id": "house",
+        "hex": "A1"
+      },
+      {
+        "id": "house",
+        "hex": "B1"
+      },
+      {
+        "id": "house",
+        "hex": "C1"
+      },
+      {
+        "id": "house",
+        "hex": "D1"
+      },
+      {
+        "id": "house",
+        "hex": "E1"
+      },
+      {
+        "id": "house",
+        "hex": "F1"
+      },
+      {
+        "id": "house",
+        "hex": "J1"
+      },
+      {
+        "id": "house",
+        "hex": "K1"
+      },
+      {
+        "id": "house",
+        "hex": "L1"
+      },
+      {
+        "id": "house",
+        "hex": "A2"
+      },
+      {
+        "id": "house",
+        "hex": "J2"
+      },
+      {
+        "id": "house",
+        "hex": "K2"
+      },
+      {
+        "id": "house",
+        "hex": "L2"
+      },
+      {
+        "id": "cart",
+        "hex": "C3"
+      },
+      {
+        "id": "barrels",
+        "hex": "D3"
+      },
+      {
+        "id": "barrels",
+        "hex": "E3"
+      },
+      {
+        "id": "bales",
+        "hex": "F3"
+      },
+      {
+        "id": "bales",
+        "hex": "K3"
+      },
+      {
+        "id": "barrels",
+        "hex": "F6"
+      },
+      {
+        "id": "house",
+        "hex": "A7"
+      },
+      {
+        "id": "house",
+        "hex": "B7"
+      },
+      {
+        "id": "barrels",
+        "hex": "F7"
+      },
+      {
+        "id": "house",
+        "hex": "H7"
+      },
+      {
+        "id": "house",
+        "hex": "L7"
+      },
+      {
+        "id": "house",
+        "hex": "A8"
+      },
+      {
+        "id": "house",
+        "hex": "B8"
+      },
+      {
+        "id": "house",
+        "hex": "D8"
+      },
+      {
+        "id": "house",
+        "hex": "E8"
+      },
+      {
+        "id": "barrels",
+        "hex": "F8"
+      },
+      {
+        "id": "house",
+        "hex": "G8"
+      },
+      {
+        "id": "house",
+        "hex": "H8"
+      },
+      {
+        "id": "house",
+        "hex": "I8"
+      },
+      {
+        "id": "house",
+        "hex": "J8"
+      },
+      {
+        "id": "house",
+        "hex": "K8"
+      },
+      {
+        "id": "house",
+        "hex": "L8"
+      }
+    ],
+    "decorations": [
+      {
+        "id": "grass",
+        "hex": "A1"
+      },
+      {
+        "id": "grass",
+        "hex": "H1"
+      },
+      {
+        "id": "grass",
+        "hex": "L1"
+      },
+      {
+        "id": "grass",
+        "hex": "C2"
+      },
+      {
+        "id": "grass",
+        "hex": "J2"
+      },
+      {
+        "id": "grass",
+        "hex": "K2"
+      },
+      {
+        "id": "grass",
+        "hex": "E3"
+      },
+      {
+        "id": "grass",
+        "hex": "J3"
+      },
+      {
+        "id": "grass",
+        "hex": "L3"
+      },
+      {
+        "id": "grass",
+        "hex": "G4"
+      },
+      {
+        "id": "grass",
+        "hex": "I4"
+      },
+      {
+        "id": "grass",
+        "hex": "B5"
+      },
+      {
+        "id": "grass",
+        "hex": "H5"
+      },
+      {
+        "id": "grass",
+        "hex": "I5"
+      },
+      {
+        "id": "grass",
+        "hex": "D6"
+      },
+      {
+        "id": "grass",
+        "hex": "G6"
+      },
+      {
+        "id": "grass",
+        "hex": "K6"
+      },
+      {
+        "id": "grass",
+        "hex": "F7"
+      },
+      {
+        "id": "grass",
+        "hex": "A8"
+      },
+      {
+        "id": "grass",
+        "hex": "E8"
+      },
+      {
+        "id": "grass",
+        "hex": "H8"
+      },
+      {
+        "id": "lantern",
+        "hex": "B1"
+      },
+      {
+        "id": "lantern",
+        "hex": "F1"
+      },
+      {
+        "id": "lantern",
+        "hex": "J1"
+      },
+      {
+        "id": "lantern",
+        "hex": "A2"
+      },
+      {
+        "id": "lantern",
+        "hex": "K2"
+      },
+      {
+        "id": "lantern",
+        "hex": "A7"
+      },
+      {
+        "id": "lantern",
+        "hex": "L7"
+      },
+      {
+        "id": "lantern",
+        "hex": "K8"
+      },
+      {
+        "id": "lantern",
+        "hex": "E1"
+      },
+      {
+        "id": "lantern",
+        "hex": "D8"
+      },
+      {
+        "id": "lantern",
+        "hex": "J2"
+      }
+    ]
+  },
+  "heroes": [
+    {
+      "instanceId": "dionys_1",
+      "profileId": "dionys",
+      "hex": "B5",
+      "facing": 0
+    },
+    {
+      "instanceId": "shyp_1",
+      "profileId": "shyp",
+      "hex": "C6",
+      "facing": 0
+    }
+  ],
+  "enemies": [
+    {
+      "instanceId": "thug_1",
+      "profileId": "thug",
+      "hex": "I5",
+      "facing": 3,
+      "openingPath": [
+        "H5",
+        "G5",
+        "F5",
+        "E5",
+        "D5"
+      ]
+    },
+    {
+      "instanceId": "fighter_1",
+      "profileId": "cautious_fighter",
+      "hex": "H4",
+      "facing": 3,
+      "preferredTargetId": "dionys_1",
+      "openingPath": [
+        "G4",
+        "F4",
+        "E4",
+        "D4",
+        "D5",
+        "C5"
+      ]
+    },
+    {
+      "instanceId": "archer_1",
+      "profileId": "archer",
+      "hex": "L5",
+      "facing": 3,
+      "preferredTargetId": "dionys_1"
+    },
+    {
+      "instanceId": "cautious_fighter_1",
+      "profileId": "cautious_fighter",
+      "hex": "C2",
+      "facing": 3,
+      "openingPath": [
+        "B2",
+        "B3"
+      ],
+      "orders": [
+        {
+          "turn": 1,
+          "action": "wait"
+        },
+        {
+          "turn": 2,
+          "action": "route",
+          "path": [
+            "B2",
+            "B3",
+            "B4"
+          ]
+        }
+      ]
+    },
+    {
+      "instanceId": "archer_2",
+      "profileId": "archer",
+      "hex": "G7",
+      "facing": 4,
+      "openingPath": [
+        "G6",
+        "G5"
+      ],
+      "orders": [
+        {
+          "turn": 1,
+          "action": "wait"
+        },
+        {
+          "turn": 2,
+          "action": "move",
+          "hex": "G5"
+        }
+      ]
+    }
+  ],
+  "turnOrder": "initiative",
+  "objective": "defeat_all_enemies"
+}

@@ -3,8 +3,8 @@ import { session } from '../../src/app'
 import { loadContent, sources } from '../../src/content'
 import { dice, type Cell, type RollSpec } from '../../src/contracts'
 import { apply, createBattle } from '../../src/core'
-import { attackResult, resolveRoll, rollMode } from '../../src/core/dice'
-import { distance, visible } from '../../src/core/hex'
+import { attackResult, resolveRoll, rollMode } from '../../src/core/combat/dice'
+import { distance, visible } from '../../src/core/board/hex'
 
 const thug = 'thug_1',
   archer = 'archer_1',
@@ -38,7 +38,16 @@ test('усі кубики, допустимі грані й окремий ви�
 })
 
 test('видимість між центрами враховує обидва боки спільного ребра', () => {
-  const cell = (q: number, r: number): Cell => ({ q, r, hex: '', terrain: '#' })
+  const cell = (q: number, r: number): Cell => ({
+    q,
+    r,
+    hex: '',
+    terrain: '.',
+    object: 'house',
+    decorations: [],
+    blocksMovement: true,
+    blocksSight: true,
+  })
   const from = cell(0, 0),
     to = cell(1, 1),
     a = cell(0, 1),
@@ -119,6 +128,7 @@ test('промах залишає поштовх, зайнятий другий 
   expect(game.view.lastRoll?.hit).toBe('miss')
   expect(game.damage()).toBeTruthy()
   expect(game.view.blast?.shots.get(thug)?.push).toEqual(['J5'])
+  expect(game.view.blast?.shots.get(thug)?.pushBlocked).toBeUndefined()
   game.attack(thug)
   game.damage()
   game.push(true)
@@ -259,6 +269,7 @@ test('ряткидок Сили на рівні DC залишає ворога �
   expect(game.view.lastRoll).toMatchObject({ faces: [12], total: 14, save: { dc: 14, passed: true } })
   expect(game.view.cast?.pushesLeft).toBe(0)
   expect(game.view.blast?.shots.get(fighter)?.push).toEqual([])
+  expect(game.view.blast?.shots.get(fighter)?.pushBlocked).toBeUndefined()
   game.attack(fighter)
   game.damage()
   expect(game.push(true)).toBeTruthy()
@@ -300,10 +311,22 @@ test('недопустимий d20 не витрачає поштовх, за з
   const blocked = start([16, 1])
   blocked.game.plan('D5')
   blocked.game.confirm()
+  expect(blocked.game.view.blast?.shots.get(archer)?.pushBlocked).toEqual({ kind: 'edge' })
   blocked.game.attack(archer)
   blocked.game.damage()
   expect(blocked.game.push(true)).toBeTruthy()
   expect(blocked.die).toHaveBeenCalledTimes(7)
+})
+
+test('причина блокування поштовху розрізняє перешкоду та зайнятий гекс', () => {
+  const data = loadContent()
+  data.spawns[4].hex = 'J5'
+  const occupied = start([], data).game.view.blast?.shots.get(thug)
+  expect(occupied?.pushBlocked).toEqual({ kind: 'occupied', hex: 'J5' })
+  data.spawns[4].hex = 'L5'
+  data.cells.J5.blocksMovement = true
+  const obstacle = start([], data).game.view.blast?.shots.get(thug)
+  expect(obstacle?.pushBlocked).toEqual({ kind: 'obstacle', hex: 'J5' })
 })
 
 test('на восьмому гексі промінь доступний, поштовх за межу завершує закляття без інших цілей', () => {

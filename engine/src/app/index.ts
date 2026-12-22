@@ -1,10 +1,18 @@
-import { blastInfo, damageSpec, pushSaveSpec } from '../core/blast'
-import { mistyStepInfo } from '../core/mistyStep'
-import { biteTargets } from '../core/melee'
-import { opportunityAttackers } from '../core/opportunity'
-import { resolveRoll } from '../core/dice'
 import type { Content, Hex, Command, Battle, BlastChoice, Die, RollSpec } from '../contracts'
-import { apply, prepareBattle, startBattle, preview, reachable } from '../core'
+import {
+  apply,
+  biteTargets,
+  blastInfo,
+  damageSpec,
+  mistyStepInfo,
+  opportunityAttackers,
+  prepareBattle,
+  preview,
+  pushSaveSpec,
+  reachable,
+  resolveRoll,
+  startBattle,
+} from '../core'
 
 function stamp({ attemptId, revision }: Battle) {
   return { attemptId, revision }

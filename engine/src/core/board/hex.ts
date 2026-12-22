@@ -1,5 +1,5 @@
-import { onField } from '../contracts'
-import type { Battle, Cell, Hex, Unit } from '../contracts'
+import { onField } from '../../contracts'
+import type { Battle, Cell, Hex, PushPlan, Unit } from '../../contracts'
 
 // Осьові напрями від → за годинниковою стрілкою. Порядок визначає також
 // вибір між маршрутами однакової вартості.
@@ -43,12 +43,16 @@ export function distance(from: Cell, to: Cell) {
   return Math.max(Math.abs(x), Math.abs(y), Math.abs(x + y))
 }
 
+export function visible(from: Cell, to: Cell, cells: Record<Hex, Cell>) {
+  return visibleAcross(from, to, Object.values(cells))
+}
+
 // Обрізаємо відрізок між центрами шістьма гранями кожної перешкоди.
 // Дотик до вершини не блокує. На спільному ребрі потрібні дві стіни.
-export function visible(from: Cell, to: Cell, cells: Record<Hex, Cell>) {
+export function visibleAcross(from: Cell, to: Cell, obstacles: readonly Cell[]) {
   const edges: [number, number][] = []
-  for (const cell of Object.values(cells)) {
-    if (cell.terrain === '.') continue
+  for (const cell of obstacles) {
+    if (!cell.blocksSight) continue
     let start = 0,
       end = 1,
       alongEdge = false
@@ -71,20 +75,20 @@ export function visible(from: Cell, to: Cell, cells: Record<Hex, Cell>) {
   return true
 }
 
-export function pushPath(state: Battle, target: Unit, axis: number, limit: number) {
+export function pushPlan(state: Battle, target: Unit, axis: number, limit: number): PushPlan {
   const { cells } = state.content
   let cell = cells[target.hex]
   const path: Hex[] = []
   for (let n = 0; n < limit; n++) {
     const next = neighbors(cell, cells).find((c) => direction(cell, c) === axis)
-    if (
-      !next ||
-      next.terrain !== '.' ||
-      Object.values(state.units).some((u) => onField(u) && u.hex === next.hex)
-    )
-      break
+    if (!next) return path.length ? { push: path } : { push: path, pushBlocked: { kind: 'edge' } }
+    const occupied = Object.values(state.units).some((u) => onField(u) && u.hex === next.hex)
+    if (next.blocksMovement || occupied) {
+      if (path.length) break
+      return { push: path, pushBlocked: { kind: occupied ? 'occupied' : 'obstacle', hex: next.hex } }
+    }
     path.push(next.hex)
     cell = next
   }
-  return path
+  return { push: path }
 }

@@ -1,8 +1,8 @@
-import { onField } from '../contracts'
-import { relocate } from './sight'
-import type { Battle, BlastChoice, Cast, RollSpec, Shot } from '../contracts'
-import { distance, facingToward, pushPath, visible } from './hex'
-import { attackDice, attackResult, resolveRoll, validFaces } from './dice'
+import { onField } from '../../contracts'
+import type { Battle, BlastChoice, Cast, RollSpec, Shot } from '../../contracts'
+import { distance, facingToward, pushPlan, visible } from '../board/hex'
+import { relocate } from '../board/sight'
+import { attackDice, attackResult, resolveRoll, validFaces } from '../combat/dice'
 
 export function blastInfo(state: Battle) {
   const { content, units, cast, activeId } = state
@@ -63,7 +63,7 @@ export function blastInfo(state: Battle) {
       attack: { ...attackDice(actor, enemy, length, threatened), bonuses },
       damage,
       pushDc: profile.spellcasting.saveDc,
-      push: pushPath(state, enemy, axis, limit),
+      ...pushPlan(state, enemy, axis, limit),
     })
   }
   return info

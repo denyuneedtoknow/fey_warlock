@@ -1,6 +1,7 @@
-import { onField, type Battle, type Hex, type Profile, type Unit } from '../contracts'
-import { distance, facingToward } from './hex'
-import { canSee, destinations, heroes, type Approach } from './navigation'
+import { onField, type Battle, type Hex, type Profile, type Unit } from '../../contracts'
+import { distance, facingToward } from '../board/hex'
+import { canSee, destinations } from '../board/navigation'
+import { heroes, type Approach } from './targets'
 
 export function rangedWeapon(profile: Profile) {
   return profile.attacks?.find(

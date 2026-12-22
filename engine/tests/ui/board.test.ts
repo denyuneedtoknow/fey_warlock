@@ -19,12 +19,13 @@ vi.mock('phaser', () => ({
 
 test('ліхтар автоматично займає протилежний від трави бік на всьому полі', () => {
   for (let i = 0; i < 96; i++) {
-    const { grass, lamp } = decorations(i, true)
+    const { grass, lamp } = decorations(i, ['grass', 'lantern'])
     expect(lamp).toBe(grass && grass.x < 0 ? 'right' : 'left')
-    expect(decorations(i, false)).toEqual({ grass, lamp: undefined })
+    expect(decorations(i, ['grass'])).toEqual({ grass, lamp: undefined })
   }
-  expect(decorations(14, true)).toMatchObject({ grass: { x: -17 }, lamp: 'right' })
-  expect(decorations(7, true)).toMatchObject({ grass: { x: 15 }, lamp: 'left' })
+  expect(decorations(14, ['lantern'])).toEqual({ grass: undefined, lamp: 'left' })
+  expect(decorations(14, ['grass', 'lantern'])).toMatchObject({ grass: { x: -17 }, lamp: 'right' })
+  expect(decorations(7, ['grass', 'lantern'])).toMatchObject({ grass: { x: 15 }, lamp: 'left' })
 })
 
 function graphics() {

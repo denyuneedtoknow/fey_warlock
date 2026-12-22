@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vitest'
 import { session } from '../../src/app'
 import { loadContent } from '../../src/content'
 import { createBattle } from '../../src/core'
-import { strikeInfo } from '../../src/core/melee'
+import { strikeInfo } from '../../src/core/combat/melee'
 import type { Content, Die } from '../../src/contracts'
 
 const dog = 'shyp_1',
