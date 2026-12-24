@@ -88,8 +88,19 @@
   height: 41px;
   clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
 }
-.ed-palette img { width: 44px; border-radius: 5px; border: 1px solid var(--mint) }
-.ed-units h2:nth-of-type(2) ~ button img { border-color: #ef8b7a }
+.ed-portrait { position: relative; flex: none; display: block }
+.ed-portrait > img:first-child { display: block }
+.ed-palette .ed-portrait > img:first-child { width: 44px; border-radius: 5px; border: 1px solid var(--mint) }
+.ed-units h2:nth-of-type(2) ~ button .ed-portrait > img:first-child { border-color: #ef8b7a }
+.editor .archetype-badge {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  right: -3px;
+  bottom: -3px;
+  z-index: 1;
+}
+.ed-board .archetype-badge { width: 36%; height: 36% }
 .ed-units small { margin-left: auto; color: var(--soft); font: 13px var(--mono) }
 .ed-units p { color: var(--soft); font-size: 14px; line-height: 1.5; margin: auto 6px 6px; padding-top: 12px }
 .ed-arena { background: #10191f; display: grid; grid-template-rows: 1fr auto; min-width: 0 }
@@ -137,6 +148,8 @@
 .ed-inspector strong { color: var(--gold) }
 .ed-inspector:empty { display: none }
 .ed-inspector div { gap: 3px }
+.ed-portrait-picker button { padding: 2px 6px }
+.ed-portrait-picker img { display: block; width: 32px; aspect-ratio: 1; border-radius: 3px }
 .ed-inspector button:hover, .ed-actions button:not(.primary):enabled:hover { border-color: var(--gold); color: var(--gold) }
 .ed-inspector [data-action=clear] { margin-left: auto }
 .ed-inspector [data-facing] { font-size: 18px; padding: 0; width: 32px }
@@ -146,7 +159,7 @@
   .ed-palette { padding: 8px; gap: 2px }
   .ed-palette button { min-height: 36px; padding: 3px 6px; gap: 8px }
   .ed-palette canvas { width: 31px; height: 35px }
-  .ed-palette img { width: 38px }
+  .ed-palette .ed-portrait > img:first-child { width: 38px }
   .ed-palette h2:not(:first-child) { margin-top: 10px }
   .ed-grid { gap: 10px }
   .ed-wrap { width: min(95%, max(1050px, calc(210vh - 455px))) }
@@ -199,7 +212,7 @@
   gap: 6px;
   justify-content: space-between;
 }
-.ed-order-title img { width: 34px; border-radius: 4px }
+.ed-order-title .ed-portrait > img:first-child { width: 34px; border-radius: 4px }
 .ed-orders h2 { font: 600 20px var(--display); color: var(--gold); margin: 0 }
 .ed-orders p { color: var(--soft); margin: 0; line-height: 1.4 }
 .ed-orders .ed-order-error { color: #ffab91 }

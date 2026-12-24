@@ -22,7 +22,8 @@ test('промінь чекає закриття кубиків, влучає н
   expect(plan.startHexes.get('thug_1')).toBe('I5')
   expect(plan.steps).toMatchObject([
     { kind: 'attack', from: 'B5', to: 'I5', damage: 6, spell: true },
-    { kind: 'step', from: 'I5', to: 'K5' },
+    { kind: 'step', from: 'I5', to: 'J5' },
+    { kind: 'step', from: 'J5', to: 'K5' },
   ])
   expect(queue.take(game.view, false)!.steps).toHaveLength(0)
 })
@@ -66,7 +67,8 @@ test('Укус зі спини та поштовх дають єдине чис�
   queue.take(game.view, true)
   expect(queue.take(game.view, false)!.steps).toMatchObject([
     { kind: 'attack', from: 'J5', to: 'I5', damage: 6, spell: false },
-    { kind: 'step', from: 'I5', to: 'G5' },
+    { kind: 'step', from: 'I5', to: 'H5' },
+    { kind: 'step', from: 'H5', to: 'G5' },
   ])
 })
 
@@ -100,6 +102,38 @@ test('шкала пропорційна HP, за 1 HP лишається вид�
 
 afterEach(() => vi.unstubAllGlobals())
 
+test('прихована фішка з’являється лише на видимому проміжному гексі', () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  const initial = gameWith(20, 1, 1, 1, 1).view
+  const plan = new BoardEvents().take({
+    ...initial,
+    participants: initial.participants.map((u) => u.instanceId === 'archer_1' ? { ...u, hex: 'C1' } : u),
+    events: [{ kind: 'move', actorId: 'archer_1', from: 'A1', path: ['B1', 'C1'], sight: [[], ['archer_1'], []] }],
+  }, false)!
+  const token = { setPosition: vi.fn() }
+  const scene = { add: { graphics: brush } } as unknown as Scene
+  const points = new Map([
+    ['A1', { x: 100, y: 10 }],
+    ['B1', { x: 200, y: 10 }],
+    ['C1', { x: 300, y: 10 }],
+  ])
+  const sight = vi.fn()
+  const effects = new CombatEffects(
+    scene, points, new Map([['archer_1', token as unknown as GameObjects.Container]]), 1, vi.fn(), sight,
+  )
+  expect(plan.startSight).toEqual([])
+  expect(plan.glimpses.has('archer_1')).toBe(true)
+  effects.play(plan, false, vi.fn())
+  effects.update(50)
+  expect(sight).not.toHaveBeenCalled()
+  effects.update(35)
+  expect(sight).toHaveBeenLastCalledWith(['archer_1'])
+  effects.update(50)
+  expect(token.setPosition).toHaveBeenLastCalledWith(200, 10)
+  effects.update(35)
+  expect(sight).toHaveBeenLastCalledWith([])
+})
+
 test('Лють Головоріза показується один раз після удару й до поштовху', () => {
   const game = gameWith(20, 1, 1, 1, 1, 12, 7, 1)
   const queue = new BoardEvents()
@@ -111,7 +145,8 @@ test('Лють Головоріза показується один раз пі�
   expect(plan.steps).toMatchObject([
     { kind: 'attack', damage: 10 },
     { kind: 'rage', actorId: 'thug_1' },
-    { kind: 'step', from: 'I5', to: 'K5' },
+    { kind: 'step', from: 'I5', to: 'J5' },
+    { kind: 'step', from: 'J5', to: 'K5' },
   ])
   expect(queue.take(game.view, false)?.steps).toEqual([])
 })

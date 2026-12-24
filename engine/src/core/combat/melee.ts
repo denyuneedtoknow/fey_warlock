@@ -10,7 +10,7 @@ import {
 } from '../../contracts'
 import { direction, distance, facingToward, neighbors, pushPlan } from '../board/hex'
 import { canSee } from '../board/navigation'
-import { relocate } from '../board/sight'
+import { pushThrough, recordEvent, relocate, revealEnemies, seenByHeroes, visibleEnemyIds } from '../board/sight'
 import { cancelWatch, rangedWeapon, threatened } from '../enemies/archer'
 import { attackDice, attackResult, resolveRoll } from './dice'
 
@@ -101,7 +101,10 @@ export function strikeInfo(
     reaction,
     ranged,
     sneak: sneak ? (followUp ? 2 : 1) : undefined,
-    push: bite ? pushPlan(state, target, axis, bite.pushHexes).push : [],
+    push: bite ? pushPlan(state, target, axis, bite.pushHexes,
+      actor.side === 'heroes' ? new Set(Object.values(state.units)
+        .filter((u) => u.side === 'enemies' && !seenByHeroes(state, u))
+        .map((u) => u.instanceId)) : undefined).push : [],
     chance: Math.round((bite?.pushChance ?? 0) * 100),
     knockdownOnCritical: bite?.knockdownOnCritical,
   }
@@ -150,7 +153,7 @@ export function triggerRage(state: Battle, target: Unit) {
     }
     if (rage.comparison === 'gte' ? fraction < rage.threshold : fraction <= rage.threshold) continue
     unit.rageTurns = rage.enemyPhases
-    state.events.push({ kind: 'rage', actorId: unit.instanceId, round: state.round })
+    recordEvent(state, { kind: 'rage', actorId: unit.instanceId, round: state.round })
   }
 }
 
@@ -165,6 +168,7 @@ function rescue(state: Battle, target: Unit) {
       (dog.rescuesUsed ?? 0) >= ability.usesPerEncounter
     )
       continue
+    const before = visibleEnemyIds(state)
     if (distance(cells[dog.hex], cells[target.hex]) !== 1) {
       const next = neighbors(cells[target.hex], cells).find(
         (cell) => !cell.blocksMovement && !units.some((u) => onField(u) && u.hex === cell.hex),
@@ -174,8 +178,9 @@ function rescue(state: Battle, target: Unit) {
     }
     target.hp = ability.restoreHp
     dog.rescuesUsed = (dog.rescuesUsed ?? 0) + 1
-    state.events.push({
+    recordEvent(state, {
       kind: 'rescue',
+      sight: [before, revealEnemies(state)],
       actorId: dog.instanceId,
       targetId: target.instanceId,
       hex: dog.hex,
@@ -189,7 +194,11 @@ export function resolveStrike(state: Battle, faces: number[]) {
   const { step, strike, spec } = melee
   const { damage, targetId } = strike
   const target = state.units[targetId]
+  const attacker = state.units[strike.attackerId]
+  const visible = attacker.side === 'heroes' || seenByHeroes(state, attacker)
+  const targetVisible = target.side === 'heroes' || seenByHeroes(state, target)
   const roll = resolveRoll(spec, faces)
+  const before = step === 'damage' && roll.total >= target.hp ? visibleEnemyIds(state) : undefined
   state.melee = undefined
   let pushedTo: string | undefined
   let knockedDown = false
@@ -212,15 +221,26 @@ export function resolveStrike(state: Battle, faces: number[]) {
   } else {
     state.lastRoll = roll
     if (roll.total <= strike.chance) {
-      pushedTo = strike.push.at(-1)!
-      for (const hex of strike.push) relocate(state, target, hex)
-      if (strike.reaction) {
+      const actual = pushPlan(state, target, strike.direction, strike.push.length).push
+      pushedTo = actual.at(-1)
+      if (pushedTo && strike.reaction) {
         state.travel = undefined
         if (target.profileId === 'archer') state.enemyTarget = undefined
       }
     }
   }
-  state.events.push({ kind: 'strike', melee, roll: state.lastRoll, hp: target.hp, pushedTo, knockedDown })
+  state.events.push({
+    kind: 'strike',
+    melee,
+    roll: state.lastRoll,
+    hp: target.hp,
+    pushedTo,
+    knockedDown,
+    visible,
+    targetVisible,
+    sight: before && [before, visibleEnemyIds(state)],
+  })
+  if (pushedTo) pushThrough(state, target, pushPlan(state, target, strike.direction, strike.push.length).push)
   if (strike.sneak === 1 && !state.melee && onField(target)) {
     const second = strikeInfo(state, strike.attackerId, targetId, false, {
       followUp: step === 'attack' ? 'miss' : 'hit',

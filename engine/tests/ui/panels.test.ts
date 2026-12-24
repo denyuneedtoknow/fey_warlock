@@ -3,6 +3,7 @@ import { expect, test } from 'vitest'
 import { session } from '../../src/app'
 import { loadContent } from '../../src/content'
 import { card, member, movement } from '../../src/ui/panels'
+import { paintedPortraits } from '../../src/ui/portraits'
 
 const game = session(loadContent(), () => 10)
 const { participants } = game.view
@@ -15,7 +16,7 @@ test('усі учасники засідки мають власні мальо�
       const image = div.querySelector<HTMLImageElement>('.portrait img')!
       expect(image.className).toBe('painted')
       expect(div.querySelector('.portrait b')).toBeNull()
-      expect(image.src).toContain(unit.profileId + '.webp')
+      expect(image.getAttribute('src')).toBe(paintedPortraits.get(unit.portraitId ?? unit.profileId)?.src)
     }
   }
 })

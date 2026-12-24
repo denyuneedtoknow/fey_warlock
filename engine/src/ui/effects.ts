@@ -2,19 +2,23 @@ import type { GameObjects, Scene } from 'phaser'
 import type { Attack, CombatEvent, Hex } from '../contracts'
 import type { View } from '../app'
 
-type AttackCue = Attack & {
+type AttackCue = Attack & SightChange & {
   kind: 'attack'
   spell: boolean
   ranged?: boolean
   reaction: boolean
   damage: number
   hp?: number
+  hiddenSource?: boolean
 }
+type Sight = string[]
+type SightChange = { sight?: [Sight, Sight] }
 type Action =
   | AttackCue
   | { kind: 'rage'; actorId: string }
-  | Extract<CombatEvent, { kind: 'mistyStep' }>
-  | { kind: 'step'; actorId: string; from: Hex; to: Hex }
+  | (Omit<Extract<CombatEvent, { kind: 'mistyStep' }>, 'sight'> & SightChange)
+  | ({ kind: 'step'; actorId: string; from: Hex; to: Hex } & SightChange)
+  | ({ kind: 'rescue'; actorId: string; hex: Hex } & SightChange)
   | { kind: 'watch'; actorId: string; from: Hex; to: Hex }
 type Point = { x: number; y: number }
 type Step = Action & { start: number; duration: number }
@@ -34,17 +38,24 @@ function planEffects(events: CombatEvent[], view: View) {
   const startHexes = new Map<string, Hex>()
   const lastHexes = new Map<string, Hex>()
   const steps: Step[] = []
+  let startSight: Sight | undefined
+  const glimpses = new Set<string>()
   let time = 0
   function place(id: string, hex: Hex) {
     if (!startHexes.has(id)) startHexes.set(id, hex)
     lastHexes.set(id, hex)
   }
   function add(action: Action, duration: number, start = time) {
+    if ('sight' in action && action.sight) {
+      startSight ??= action.sight[0]
+      for (const ids of action.sight) for (const id of ids) glimpses.add(id)
+    }
     steps.push({ ...action, start, duration })
     time = Math.max(time, start + duration)
   }
   for (const event of events) {
     if (event.kind === 'rage') {
+      if (event.visible === false) continue
       // Кілька Стрільців реагують на одну загибель одночасно.
       const last = steps.at(-1)
       add({ kind: 'rage', actorId: event.actorId }, rageTime, last?.kind === 'rage' ? last.start : time)
@@ -52,22 +63,31 @@ function planEffects(events: CombatEvent[], view: View) {
     }
     if (event.kind === 'mistyStep') {
       place(event.actorId, event.from)
-      add(event, 360)
+      add({ ...event, sight: event.sight && [event.sight[0], event.sight[1]] }, 360)
       place(event.actorId, event.to)
       continue
     }
     if (event.kind === 'move') {
       let from = event.from
       place(event.actorId, from)
-      for (const to of event.path) {
-        add({ kind: 'step', actorId: event.actorId, from, to }, 85)
+      for (const [index, to] of event.path.entries()) {
+        const sight: SightChange['sight'] = event.sight && [event.sight[index], event.sight[index + 1]]
+        add({ kind: 'step', actorId: event.actorId, from, to, sight }, 85)
         from = to
       }
       place(event.actorId, from)
       continue
     }
+    if (event.kind === 'rescue') {
+      const from = lastHexes.get(event.actorId) ?? view.participants.find((u) => u.instanceId === event.actorId)!.hex
+      place(event.actorId, from)
+      add({ kind: 'rescue', actorId: event.actorId, hex: event.hex,
+        sight: event.sight && [event.sight[0], event.sight[1]] }, 0)
+      place(event.actorId, event.hex)
+      continue
+    }
     if (event.kind === 'watch') {
-      if (!event.active) continue
+      if (!event.active || event.visible === false) continue
       // Один запис руху може охоплювати кілька кроків за укриттям.
       // Мітка вилітає після втрати видимості й не зупиняє решту маршруту.
       const exit = steps.findLast(
@@ -83,7 +103,8 @@ function planEffects(events: CombatEvent[], view: View) {
     let hit: AttackCue
     if (event.kind === 'blast') {
       hit = { ...event, kind: 'attack', spell: true, reaction: false }
-    } else if (event.kind === 'strike' && (event.melee.step === 'damage' || event.roll.hit === 'miss')) {
+    } else if (event.kind === 'strike' && event.targetVisible !== false &&
+        (event.melee.step === 'damage' || event.roll.hit === 'miss')) {
       const { attackerId, targetId, from, to, reaction } = event.melee.strike
       hit = {
         kind: 'attack',
@@ -96,9 +117,15 @@ function planEffects(events: CombatEvent[], view: View) {
         ranged: event.melee.strike.ranged,
         damage: event.melee.step === 'damage' ? event.roll.total : 0,
         hp: event.hp,
+        hiddenSource: event.visible === false,
+        sight: event.sight && [event.sight[0], event.sight[1]],
       }
     } else continue
-    place(hit.attackerId, hit.from)
+    if (!hit.hiddenSource) {
+      glimpses.add(hit.attackerId)
+      place(hit.attackerId, hit.from)
+    }
+    glimpses.add(hit.targetId)
     place(hit.targetId, hit.to)
     add(hit, strikeTime)
   }
@@ -110,7 +137,7 @@ function planEffects(events: CombatEvent[], view: View) {
       add({ kind: 'step', actorId: unit.instanceId, from, to: unit.hex }, 165)
   }
   steps.sort((a, b) => a.start - b.start)
-  return { startHexes, steps, duration: time }
+  return { startHexes, startSight, glimpses, steps, duration: time }
 }
 
 // Вікно кубиків перекриває арену. Забираємо всі події лише після його
@@ -245,6 +272,7 @@ export class CombatEffects {
     private tokens: Map<string, GameObjects.Container>,
     private scale: number,
     private updateHealth: (id: string, hp: number) => void,
+    private updateSight: (enemies: readonly string[]) => void = () => {},
   ) {
     this.layer = scene.add.graphics().setScale(scale).setDepth(2)
   }
@@ -269,7 +297,7 @@ export class CombatEffects {
 
   private label(hit: AttackCue, reduced: boolean) {
     const { x, y } = this.positions.get(hit.to)!
-    const source = this.positions.get(hit.from)!
+    const source = hit.hiddenSource ? { x, y } : this.positions.get(hit.from)!
     const shift = source.y < y && Math.abs(source.x - x) < 50 ? Math.sign(x - source.x) * 22 : 0
     const top = y - 40
     const text = this.scene.add
@@ -293,7 +321,7 @@ export class CombatEffects {
   get pendingWatch() {
     const run = this.playing
     const shot = run?.steps.find(
-      (step) => step.kind === 'attack' && step.ranged && step.reaction && run.elapsed < step.start + contact,
+      (step) => step.kind === 'attack' && !step.hiddenSource && step.ranged && step.reaction && run.elapsed < step.start + contact,
     )
     return shot?.kind === 'attack' ? shot.to : undefined
   }
@@ -364,6 +392,12 @@ export class CombatEffects {
     run.elapsed += delta
     for (const step of run.steps) {
       if (step.start > run.elapsed) break
+      if (step.kind === 'rescue') {
+        if (step.start < before) continue
+        this.position(step.actorId, this.positions.get(step.hex)!)
+        if (step.sight) this.updateSight(step.sight[1])
+        continue
+      }
       if (step.start + step.duration <= before) continue
       const elapsed = Math.min(step.duration, run.elapsed - step.start)
       if (step.kind === 'rage') {
@@ -379,6 +413,7 @@ export class CombatEffects {
         const alpha = Math.abs(2 * t - 1)
         this.position(step.actorId, t < 0.5 ? from : to)
         this.tokens.get(step.actorId)?.setAlpha(alpha)
+        if (step.sight && before < step.start + step.duration / 2 && t >= 0.5) this.updateSight(step.sight[1])
         for (const [p, radius] of [
           [from, 34 - 26 * t],
           [to, 8 + 26 * t],
@@ -388,9 +423,19 @@ export class CombatEffects {
         }
       } else if (step.kind === 'step') {
         const t = elapsed / step.duration
-        this.position(step.actorId, { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t })
+        const beforeVisible = step.sight?.[0].includes(step.actorId)
+        const afterVisible = step.sight?.[1].includes(step.actorId)
+        const hideDeparture = beforeVisible && !afterVisible && t < 1
+        this.position(step.actorId, hideDeparture
+          ? from
+          : { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t })
+        if (step.sight && t === 1) this.updateSight(step.sight[1])
       } else {
-        if (before < step.start + contact && elapsed >= contact) this.label(step, false)
+        if (before < step.start + contact && elapsed >= contact) {
+          this.label(step, false)
+          if (step.sight) this.updateSight(step.sight[1])
+        }
+        if (step.hiddenSource) continue
         const lunge = step.spell ? 0 : Math.max(0, 1 - Math.abs(elapsed - contact) / contact) * 0.2
         const origin = { x: from.x + (to.x - from.x) * lunge, y: from.y + (to.y - from.y) * lunge }
         this.position(step.attackerId, origin)

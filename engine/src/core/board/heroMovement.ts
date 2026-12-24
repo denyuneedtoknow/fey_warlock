@@ -1,10 +1,11 @@
 import { onField, type Battle, type Cell, type Hex, type Preview, type Unit } from '../../contracts'
 import { direction, neighbors } from './hex'
+import { seenByHeroes } from './sight'
 
 function occupancy(state: Battle) {
   return new Map(
     Object.values(state.units)
-      .filter(onField)
+      .filter((unit) => unit.side === 'heroes' ? onField(unit) : seenByHeroes(state, unit))
       .map((unit) => [unit.hex, unit]),
   )
 }

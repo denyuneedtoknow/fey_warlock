@@ -66,8 +66,9 @@ test('панель наказів зберігає пошук без гекса,
     click('#end')
     click('[data-click=log]')
     const log = root.querySelector('.journal-entries')?.textContent
-    expect(log).toContain('Наказ · Шукати ворога')
-    expect(log).toContain('F1 → E2 → E3')
+    expect(log).toContain('Потаємні переміщення')
+    expect(log).not.toContain('F1 → E2 → E3')
+    expect(log).not.toContain('Наказ · Шукати ворога')
     expect(log).toContain('Героя помічено')
     expect(log).toContain('Стрілець →')
   } finally {

@@ -1,4 +1,6 @@
 import type { Content, Hex, Command, Battle, BlastChoice, Die, RollSpec } from '../contracts'
+import { enemyPortraits } from '../content/portraitIds'
+import { seenByHeroes } from '../core/board/sight'
 import {
   apply,
   biteTargets,
@@ -22,6 +24,7 @@ export function view(state: Battle) {
   const { content, units, activeId } = state
   const participants = Object.values(units).map((unit) => ({
     ...unit,
+    visibleToHeroes: unit.side === 'heroes' || seenByHeroes(state, unit),
     profile: content.profiles[unit.profileId],
   }))
   return {
@@ -57,8 +60,17 @@ export function session(
   { waitForStart = false } = {},
 ) {
   const prepare = (attemptId: number) => {
+    const spawns = content.spawns.map((spawn) => {
+      const options = enemyPortraits[spawn.profileId]
+      if (spawn.side !== 'enemies' || !options?.length) return spawn
+      const portraitId = spawn.portraitId && options.includes(spawn.portraitId)
+        ? spawn.portraitId : options[globalThis.crypto
+          ? globalThis.crypto.getRandomValues(new Uint32Array(1))[0] % options.length
+          : Math.floor(Math.random() * options.length)]
+      return { ...spawn, portraitId }
+    })
     const initial = prepareBattle(
-      content,
+      { ...content, spawns },
       content.spawns.map(() => rollDie(20)),
       attemptId,
     )

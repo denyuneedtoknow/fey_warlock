@@ -1,7 +1,7 @@
 import { onField } from '../../contracts'
 import type { Battle, BlastChoice, Cast, RollSpec, Shot } from '../../contracts'
 import { distance, facingToward, pushPlan, visible } from '../board/hex'
-import { relocate } from '../board/sight'
+import { pushThrough, seenByHeroes } from '../board/sight'
 import { attackDice, attackResult, resolveRoll, validFaces } from '../combat/dice'
 
 export function blastInfo(state: Battle) {
@@ -63,7 +63,9 @@ export function blastInfo(state: Battle) {
       attack: { ...attackDice(actor, enemy, length, threatened), bonuses },
       damage,
       pushDc: profile.spellcasting.saveDc,
-      ...pushPlan(state, enemy, axis, limit),
+      ...pushPlan(state, enemy, axis, limit, new Set(Object.values(units)
+        .filter((u) => u.side === 'enemies' && !seenByHeroes(state, u))
+        .map((u) => u.instanceId))),
     })
   }
   return info
@@ -176,7 +178,8 @@ export function applyBlast(state: Battle, choice: BlastChoice): Battle {
     if (!save.passed) {
       const pushed = { ...target }
       next.units = { ...state.units, [shot.targetId]: pushed }
-      for (const hex of shot.push) relocate(next, pushed, hex)
+      const actual = pushPlan(next, pushed, shot.direction, shot.push.length).push
+      pushThrough(next, pushed, actual)
     }
     return finishBeam(next, { ...cast, pushesLeft: cast.pushesLeft - 1 })
   }

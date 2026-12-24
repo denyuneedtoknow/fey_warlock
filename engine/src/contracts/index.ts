@@ -93,6 +93,7 @@ export type EnemyOrder =
 
 export interface Spawn {
   orders?: EnemyOrder[]
+  portraitId?: string
   preferredTargetId?: string
   openingPath?: Hex[]
   instanceId: string
@@ -121,6 +122,8 @@ export interface Content {
   spawns: Spawn[]
 }
 export interface Unit extends Spawn {
+  // Чи бачив цього ворога хоча б один герой у поточній сутичці.
+  revealed?: boolean
   hp: number
   movementFt: number
   actionAvailable: boolean
@@ -222,13 +225,31 @@ export interface Melee {
   step: 'attack' | 'damage' | 'push'
   spec: RollSpec
 }
-export type CombatEvent =
+type SightChange = { sight?: [string[], string[]] }
+type CombatAction =
   | (Attack & { kind: 'blast'; damage: number })
-  | { kind: 'mistyStep'; actorId: string; from: Hex; to: Hex }
-  | { kind: 'move'; actorId: string; from: Hex; path: Hex[]; dash?: boolean }
-  | { kind: 'strike'; melee: Melee; roll: Roll & { hit?: Hit }; hp: number; pushedTo?: Hex; knockedDown?: boolean }
+  | (SightChange & { kind: 'mistyStep'; actorId: string; from: Hex; to: Hex })
+  | {
+      kind: 'move'
+      actorId: string
+      from: Hex
+      path: Hex[]
+      dash?: boolean
+      forced?: boolean
+      // ID видимих ворогів на старті й після кожного кроку.
+      sight?: string[][]
+    }
+  | (SightChange & {
+      kind: 'strike'
+      targetVisible?: boolean
+      melee: Melee
+      roll: Roll & { hit?: Hit }
+      hp: number
+      pushedTo?: Hex
+      knockedDown?: boolean
+    })
   | { kind: 'stand'; actorId: string; costFt: number }
-  | { kind: 'rescue'; actorId: string; targetId: string; hex: Hex }
+  | (SightChange & { kind: 'rescue'; actorId: string; targetId: string; hex: Hex })
   | { kind: 'skip' | 'rage'; actorId: string; round: number }
   | {
       kind: 'wait'
@@ -241,6 +262,10 @@ export type CombatEvent =
   | { kind: 'watch'; actorId: string; targetId?: string; from: Hex; hex: Hex; active: boolean }
   | { kind: 'retreat'; actorId: string; roll: Roll; success: boolean }
   | { kind: 'escape'; actorId: string; hex: Hex }
+export type CombatEvent = CombatAction & {
+  // false, якщо герої не бачили виконавця на початку події.
+  visible?: boolean
+}
 export interface Battle extends Stamp {
   events: CombatEvent[]
   melee?: Melee

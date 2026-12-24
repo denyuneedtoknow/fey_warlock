@@ -1,7 +1,7 @@
 import { onField, type Battle, type Hex, type Unit } from '../../contracts'
 import { direction, distance } from '../board/hex'
 import { affordablePath, canSee, destinations, stepCost } from '../board/navigation'
-import { relocate } from '../board/sight'
+import { recordEvent, relocate, visibleEnemyIds } from '../board/sight'
 import { beginStrike, strikeInfo } from '../combat/melee'
 import { opportunityAttackers } from '../combat/opportunity'
 import {
@@ -60,17 +60,17 @@ function followOrder(state: Battle, actor: Unit) {
   if (!order) return
   const event = { kind: 'order' as const, actorId: actor.instanceId, from: actor.hex, order }
   if (order.action === 'search') {
-    state.events.push(event)
+    recordEvent(state, event)
     if (!actor.search) cancelWatch(state, actor)
     return
   }
   if (order.action === 'wait') {
     actor.actionAvailable = false
-    state.events.push(event)
+    recordEvent(state, event)
     return
   }
   if (order.action === 'watch') {
-    if (!watchHex(state, actor, order.hex)) state.events.push({ ...event, failed: true })
+    if (!watchHex(state, actor, order.hex)) recordEvent(state, { ...event, failed: true })
     return
   }
   if (order.action === 'route') {
@@ -90,16 +90,16 @@ function followOrder(state: Battle, actor: Unit) {
     }
     planTravel(state, actor, path)
     const end = state.travel?.at(-1) ?? actor.hex
-    state.events.push(end === order.path.at(-1) ? event : { ...event, failed: true })
+    recordEvent(state, end === order.path.at(-1) ? event : { ...event, failed: true })
     return
   }
   for (const { hex, path } of destinations(state, actor)) {
     if (hex !== order.hex) continue
-    state.events.push(event)
+    recordEvent(state, event)
     planTravel(state, actor, path)
     return
   }
-  state.events.push({ ...event, failed: true })
+  recordEvent(state, { ...event, failed: true })
 }
 
 // Зір і «Насторожі» перевіряємо на фактичному гексі появи, зокрема після телепортації.
@@ -120,6 +120,7 @@ function walk(state: Battle, actor: Unit, ordered = false) {
   const { cells, profiles } = state.content
   const from = actor.hex
   const path: string[] = []
+  const sight: string[][] = []
   const dash = actor.movementFt > profiles[actor.profileId].speedFt
   const exploring = !!actor.search
   let route = [...state.travel!]
@@ -130,6 +131,15 @@ function walk(state: Battle, actor: Unit, ordered = false) {
   let searching = searchHex()
   while (route.length) {
     const hex = route[0]
+    // План героя міг пролягати крізь невідомого ворога. Перевіряємо гекс
+    // до витрати руху й реакцій, адже фактичного виходу ще не було.
+    if (
+      actor.side === 'heroes' &&
+      Object.values(state.units).some((u) => u.side === 'enemies' && onField(u) && u.hex === hex)
+    ) {
+      state.travel = undefined
+      return
+    }
     const retreat = profiles[actor.profileId].features?.retreat
     if (
       retreat?.mode === 'check' &&
@@ -157,9 +167,12 @@ function walk(state: Battle, actor: Unit, ordered = false) {
     if (state.melee) break
     const previous = actor.hex
     cancelWatch(state, actor)
-    if (!path.length) state.events.push({ kind: 'move', actorId: actor.instanceId, path, from, dash })
+    if (!path.length) {
+      sight.push(visibleEnemyIds(state))
+      recordEvent(state, { kind: 'move', actorId: actor.instanceId, path, from, dash, sight })
+    }
     actor.facing = direction(cells[actor.hex], cells[hex])
-    relocate(state, actor, hex)
+    sight.push(relocate(state, actor, hex))
     actor.movementFt -= stepCost(state, actor)
     path.push(hex)
     route.shift()
@@ -250,7 +263,7 @@ export function settle(state: Battle): Battle {
       if (costFt > 0 && actor.movementFt >= costFt) {
         actor.movementFt -= costFt
         actor.prone = false
-        state.events.push({ kind: 'stand', actorId: actor.instanceId, costFt })
+        recordEvent(state, { kind: 'stand', actorId: actor.instanceId, costFt })
       }
       // Укус як реакція перериває вже спланований маршрут перед кроком.
       if (state.travel) state.travel = affordablePath(state, actor, state.travel)
@@ -271,17 +284,17 @@ export function settle(state: Battle): Battle {
     if (actor.hp && actor.side === 'heroes') return state
     if (fleeing(state, actor)) {
       if (atEdge(state, actor.hex)) {
+        recordEvent(state, { kind: 'escape', actorId: actor.instanceId, hex: actor.hex })
         actor.escaped = true
         actor.reactionAvailable = false
         actor.actionAvailable = false
-        state.events.push({ kind: 'escape', actorId: actor.instanceId, hex: actor.hex })
         if (!Object.values(state.units).some((u) => u.side === 'enemies' && onField(u))) {
           state.victory = true
           state.activeId = null
           return state
         }
       } else if (!state.events.some((e) => e.kind === 'move' && e.actorId === actor.instanceId)) {
-        state.events.push({ kind: 'wait', actorId: actor.instanceId, round: state.round })
+        recordEvent(state, { kind: 'wait', actorId: actor.instanceId, round: state.round })
       }
     } else if (onField(actor) && actor.actionAvailable && actor.side === 'enemies') {
       const archer = actor.profileId === 'archer'
@@ -294,7 +307,7 @@ export function settle(state: Battle): Battle {
         beginStrike(state, strike)
         return state
       }
-      state.events.push({
+      recordEvent(state, {
         kind: 'wait',
         actorId: actor.instanceId,
         round: state.round,

@@ -2,7 +2,7 @@ import type { Placement } from '../content'
 import type { EnemyOrder, Hex } from '../contracts'
 import { icon } from '../ui/icons'
 import { escape } from '../ui/panels'
-import { paintedPortraits } from '../ui/portraits'
+import { portraitThumbnail } from './portraits'
 
 export type DraftOrder = {
   original?: number
@@ -94,7 +94,7 @@ export function orderPanel(unit: Placement, name: string, draft: DraftOrder) {
     }
     </div>`
         : `<strong class="ed-order-hex">${icon('pin')}${draft.hex || 'Виберіть гекс'}</strong>`
-  return `<div class="ed-order-title"><img alt="" src="${paintedPortraits.get(unit.profileId)!.src}"/>
+  return `<div class="ed-order-title">${portraitThumbnail(unit.profileId, unit.portraitId)}
     <strong>${escape(name)} · ${unit.hex}</strong>
     <button data-action="closeOrders" aria-label="Закрити накази">${icon('cross')}</button></div>
     <h2>Накази</h2>

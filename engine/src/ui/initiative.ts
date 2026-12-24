@@ -1,5 +1,5 @@
 import type { View } from '../app'
-import { escape, portrait } from './panels'
+import { escape, portrait, unknownPortrait } from './panels'
 import { icon } from './icons'
 import { dieFaces } from './initiativeDie'
 import crest from './crest.svg'
@@ -43,8 +43,8 @@ export function showInitiative(dialog: HTMLDialogElement, view: View) {
           const { roll, modifier, total } = order.find((e) => e.actorId === u.instanceId)!
           const bonus = (modifier < 0 ? '−' : '+') + Math.abs(modifier)
           return `<div class="contestant ${side === 'enemies' ? 'enemy' : ''}">
-          ${portrait(u)}
-          <strong>${escape(u.profile.name)}</strong>
+          ${u.side === 'enemies' ? unknownPortrait() : portrait(u)}
+          <strong>${u.side === 'enemies' ? 'Невідомий ворог' : escape(u.profile.name)}</strong>
           <div class="initiative-roll" aria-label="${roll} ${bonus} = ${total}">
             <span class="initiative-die" aria-hidden="true">
               <svg viewBox="-50 -50 100 100">${resting}</svg><b>${roll}</b>
@@ -66,7 +66,7 @@ export function showInitiative(dialog: HTMLDialogElement, view: View) {
       <p>1d20 + модифікатор Спритності</p>
     </div>
     <div class="lineups">${groups.join('')}</div>
-    <div class="initiative-first">Перший хід <span>◆</span> <b>${escape(first.profile.name)}</b></div>
+    <div class="initiative-first">Перший хід <span>◆</span> <b>${first.side === 'enemies' ? 'Невідомий ворог' : escape(first.profile.name)}</b></div>
     <button class="primary" data-click="enterBattle">До бою ${icon('arrow')}</button>
   </div>`
   dialog.showModal()

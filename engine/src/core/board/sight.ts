@@ -1,12 +1,45 @@
-import { onField, type Battle, type Hex, type Unit } from '../../contracts'
+import { onField, type Battle, type CombatEvent, type Hex, type Unit } from '../../contracts'
 import { distance } from './hex'
 import { canSee } from './navigation'
+
+export function seenByHeroes(state: Battle, enemy: Unit) {
+  return enemy.side === 'enemies' && onField(enemy) && Object.values(state.units).some(
+    (hero) => hero.side === 'heroes' && onField(hero) && canSee(state, hero.hex, enemy.hex),
+  )
+}
+
+export function visibleEnemyIds(state: Battle) {
+  return Object.values(state.units)
+    .filter((unit) => seenByHeroes(state, unit))
+    .map((unit) => unit.instanceId)
+}
+
+export function revealEnemies(state: Battle) {
+  const visible = visibleEnemyIds(state)
+  for (const id of visible) state.units[id].revealed = true
+  return visible
+}
+
+// До кінця автоходу ворог може кілька разів зникнути й знову вийти з укриття.
+export function recordEvent(state: Battle, event: CombatEvent & { actorId: string }) {
+  const actor = state.units[event.actorId]
+  if (actor.side === 'enemies' && !seenByHeroes(state, actor)) event.visible = false
+  state.events.push(event)
+}
+
+export function pushThrough(state: Battle, mover: Unit, path: Hex[]) {
+  if (!path.length) return
+  const sight = [visibleEnemyIds(state)]
+  recordEvent(state, { kind: 'move', actorId: mover.instanceId, from: mover.hex, path, forced: true, sight })
+  for (const hex of path) sight.push(relocate(state, mover, hex))
+}
 
 // Видимість змінюється і коли рухається герой, і коли зміщується сам спостерігач.
 // Телепортація має одну точку появи, а поштовх проходить кожен гекс.
 export function relocate(state: Battle, mover: Unit, to: Hex) {
   const from = mover.hex
   mover.hex = to
+  const visible = revealEnemies(state)
   for (const other of Object.values(state.units)) {
     if (other.side === mover.side || !onField(other)) continue
     const enemy = mover.side === 'enemies' ? mover : other
@@ -17,7 +50,7 @@ export function relocate(state: Battle, mover: Unit, to: Hex) {
       if (enemy.turnsWithoutSight) enemy.turnsWithoutSight = 0
       if (enemy.search) {
         enemy.search = undefined
-        state.events.push({ kind: 'search', actorId: enemy.instanceId, reason: 'found' })
+        recordEvent(state, { kind: 'search', actorId: enemy.instanceId, reason: 'found' })
       }
       if (last) forgetPosition(enemy, id)
       continue
@@ -30,6 +63,7 @@ export function relocate(state: Battle, mover: Unit, to: Hex) {
       forgetPosition(enemy, id)
     }
   }
+  return visible
 }
 
 // Зайняту позицію можна перевірити із сусіднього гекса.

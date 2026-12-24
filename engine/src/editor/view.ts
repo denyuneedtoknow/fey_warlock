@@ -3,9 +3,11 @@ import type { Cell, Content } from '../contracts'
 import crest from '../ui/crest.svg'
 import { icon } from '../ui/icons'
 import { escape, facing } from '../ui/panels'
-import { paintedPortraits } from '../ui/portraits'
+import { archetypeBadge } from '../ui/archetypeBadges'
+import { portraitOptions } from '../ui/portraits'
 import { boardWidth, boardHeight, radius, center, paintTerrain, terrainName } from '../ui/terrain'
 import type { Layer, TileBrush } from './model'
+import { placementPortrait, portraitThumbnail } from './portraits'
 
 const action = (id: string, image: Parameters<typeof icon>[0], label: string) =>
   `<button data-action="${id}" title="${label}" aria-label="${label}">${icon(image)}<span>${label}</span></button>`
@@ -30,7 +32,7 @@ export function layout(content: Content) {
     Object.keys(profiles)
       .map(
         (id) =>
-          `<button data-tool="${id}"><img draggable="false" alt="" src="${paintedPortraits.get(id)!.src}"/>
+          `<button data-tool="${id}">${portraitThumbnail(id)}
       ${escape(content.profiles[id].name)}<small></small></button>`,
       )
       .join('')
@@ -68,7 +70,7 @@ export function layout(content: Content) {
       <section class="ed-palette ed-units">
         <h2>Герої</h2>${units(sources.heroes)}
         <h2>Вороги</h2>${units(sources.enemies)}
-        <p>Виберіть портрет і натисніть на вільний гекс. Ворогів можна додавати кілька разів.</p>
+        <p>Виберіть персонажа й натисніть на вільний гекс. Щоб змінити портрет ворога, виберіть його на полі.</p>
       </section>
       <section class="ed-orders" id="enemy-orders" tabindex="-1" aria-label="Накази ворогу" hidden></section>
     </div>
@@ -113,10 +115,21 @@ export function drawTerrain(canvas: HTMLCanvasElement, content: Content) {
 }
 
 export function token(unit: Placement) {
-  const { src, zoom, anchorX, anchorY } = paintedPortraits.get(unit.profileId)!
+  const { src, zoom, anchorX, anchorY } = placementPortrait(unit)
   const tint = Object.hasOwn(sources.heroes, unit.profileId) ? 'var(--mint)' : '#ff8a79'
   return `<i style="--tint:${tint};--turn:${unit.facing * 60}deg;width:${(48 / (radius * Math.sqrt(3))) * 100}%">
-    <b style="background:url('${src}') ${anchorX * 100}% ${anchorY * 100}% / ${zoom * 100}%"></b></i>`
+    <b style="background:url('${src}') ${anchorX * 100}% ${anchorY * 100}% / ${zoom * 100}%"></b>${archetypeBadge(unit.profileId)}</i>`
+}
+
+function portraitPicker(unit: Placement) {
+  const options = portraitOptions(unit.profileId)
+  if (!options.length) return ''
+  return `<div class="ed-portrait-picker" role="group" aria-label="Портрет ворога">
+    <button data-portrait="" aria-pressed="${!unit.portraitId}" title="Випадковий портрет">Випадково</button>
+    ${options
+      .map(({ id, src, label }) => `<button data-portrait="${id}" aria-label="${escape(label)}" title="${escape(label)}"
+        aria-pressed="${unit.portraitId === id}"><img draggable="false" alt="" src="${src}"/></button>`)
+      .join('')}</div>`
 }
 
 const layers = { sight: 'Видимість', move: 'Рух', attack: 'Атака' }
@@ -139,7 +152,8 @@ export function inspector(content: Content, unit: Placement, layer?: Layer, orde
       .join('')}</div>
     ${
       enemy
-        ? `${id === 'thug' ? '' : `<label>Ціль <select><option value="">Авто</option>${targets.join('')}</select></label>`}
+        ? `${portraitPicker(unit)}
+      ${id === 'thug' ? '' : `<label>Ціль <select><option value="">Авто</option>${targets.join('')}</select></label>`}
       <button data-action="orders" aria-controls="enemy-orders" aria-expanded="${ordering}">
         ${icon('log')}${ordering ? 'Сховати накази' : 'Накази' + (unit.orders?.length ? ' · ' + unit.orders.length : '')}
       </button>

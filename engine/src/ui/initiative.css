@@ -126,6 +126,12 @@ dialog.initiative-screen::backdrop {
   right: -6px;
   bottom: -6px;
 }
+.contestant .portrait > .archetype-badge {
+  width: 28px;
+  height: 28px;
+  right: -5px;
+  bottom: -5px;
+}
 .contestant strong {
   color: var(--ink);
   font: 600 clamp(21px, 2.15vw, 28px)/1.22 var(--display);

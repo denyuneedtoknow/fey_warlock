@@ -173,7 +173,7 @@ test('без спостереження та сліду Вбивця з живи
   data.spawns[1].hex = 'B3'
   const { game, fighter } = battle([10, 20, 1], data)
   expect(fighter().hex).toBe('B3')
-  expect(game.view.events).toEqual([{ kind: 'wait', actorId: assassin, round: 1, reason: 'lostSight' }])
+  expect(game.view.events).toEqual([{ kind: 'wait', actorId: assassin, round: 1, reason: 'lostSight', visible: false }])
 })
 
 test('зміщення Стрільця за віз зберігає слід, але не дає позначки «Насторожі»', () => {

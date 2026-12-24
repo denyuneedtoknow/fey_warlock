@@ -1,5 +1,6 @@
 import { onField } from '../contracts'
 import type { Participant, View } from '../app'
+import { archetypeBadge } from './archetypeBadges'
 import { icon } from './icons'
 import { paintedPortraits } from './portraits'
 import crest from './crest.svg'
@@ -26,12 +27,19 @@ export function escape(value: string) {
     .replaceAll('"', '&quot;')
 }
 export function portrait(unit: Participant, size: 'full' | 'compact' = 'full') {
-  const painting = paintedPortraits.get(unit.profileId)
+  const painting = paintedPortraits.get(unit.portraitId ?? unit.profileId)
   const src = painting?.src ?? pictures['../../../assets/runtime/portraits/' + unit.profileId + '.svg']
   const image = `<img class="${painting ? 'painted' : 'pixel'}" src="${src}" alt="" draggable="false"/>`
-  if (size === 'compact') return image
-  const badge = painting ? '' : `<b>${escape(unit.profile.symbol)}</b>`
-  return `<span class="portrait">${image}${badge}</span>`
+  const badge = archetypeBadge(unit.profileId)
+  if (size === 'compact') return `<span class="compact-portrait">${image}${badge}</span>`
+  const marker = badge || (painting ? '' : `<b>${escape(unit.profile.symbol)}</b>`)
+  return `<span class="portrait">${image}${marker}</span>`
+}
+
+export function unknownPortrait(size: 'full' | 'compact' = 'full') {
+  return size === 'compact'
+    ? '<span class="compact-portrait unknown-portrait" aria-hidden="true">?</span>'
+    : '<span class="portrait unknown-portrait" aria-hidden="true">?</span>'
 }
 
 export function layout(name: string) {
@@ -45,10 +53,10 @@ export function layout(name: string) {
     </nav></div></header>
     <main class="wrap">
       <div class="title">
-        <div><div class="eyebrow">${icon('pin')}Невервінтер</div><h1>${escape(name.split('·').at(-1)!.trim())}</h1></div>
-        <div class="phase"><span>Раунд <b id="round"></b></span>
-        <button id="turns" data-click="initiative" aria-haspopup="dialog"></button></div>
+        <div class="location"><span class="eyebrow">${icon('pin')}Невервінтер</span><h1>${escape(name.split('·').at(-1)!.trim())}</h1></div>
       </div>
+      <div class="phase"><span>Раунд <b id="round"></b></span>
+        <button id="turns" data-click="initiative" aria-haspopup="dialog"></button></div>
       <div class="battle">
         <section class="arena" aria-label="Поле бою">
           <div class="frame"><div id="board" tabindex="0" role="application" aria-label="Поле бою. Стрілками оберіть гекс, Enter — перегляд маршруту."></div></div>
@@ -56,7 +64,6 @@ export function layout(name: string) {
             <div id="movement"></div>
             <div class="tools">
               <div id="save" role="status" hidden></div>
-              <div id="combat-note" role="status" hidden></div>
               <div id="abilities">
                 <button id="spell" data-click="spell" hidden>${icon('blast')}Потойбічний Постріл</button>
                 <button id="mistyStep" data-click="mistyStep" hidden></button>
@@ -77,8 +84,8 @@ export function layout(name: string) {
         <aside>
           <div class="party">
             <h2>${icon('party')}Ваш загін</h2><div id="heroes"></div>
-            <h2 class="foes">${icon('skull')}Вороги</h2><div id="enemies"></div>
           </div>
+          <div id="combat-note" role="status" hidden></div>
           <button class="log" data-click="log" aria-label="Журнал подій">${icon('log')}Журнал подій<span id="count"></span>${icon('arrow')}</button>
         </aside>
       </div>
@@ -182,16 +189,17 @@ export function card(unit: Participant, view: View) {
   )
 }
 
-export function turnOrder(view: View, name?: (id: string) => string) {
+export function turnOrder(view: View, name?: (id: string) => string, known?: ReadonlySet<string>) {
   const entries = view.order
     .filter((e) => view.participants.some((u) => u.instanceId === e.actorId && onField(u)))
     .map(({ actorId, roll, modifier, total }) => {
       const unit = view.participants.find((u) => u.instanceId === actorId)!
       const formula = `${roll} ${modifier < 0 ? '−' : '+'} ${Math.abs(modifier)} = ${total}`
-      const title = name?.(actorId) ?? unit.profile.name
-      const label = title + ' · ' + formula
+      const unknown = unit.side === 'enemies' && !(known ? known.has(actorId) : unit.revealed)
+      const title = unknown ? 'Невідомий ворог' : name?.(actorId) ?? unit.profile.name
+      const label = unknown ? title : title + ' · ' + formula
       const current = unit === view.active
-      const face = portrait(unit, 'compact')
+      const face = unknown ? unknownPortrait('compact') : portrait(unit, 'compact')
       return {
         label,
         token: `<span class="turn ${unit.side}" aria-current="${current}" title="${escape(label)}" aria-label="${escape(label)}">${face}<b>${total}</b></span>`,

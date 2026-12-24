@@ -1,5 +1,6 @@
 import { readMap, sources, type Encounter, type Placement } from '../content'
 import { mount } from '../ui'
+import { portraitOptions } from '../ui/portraits'
 import {
   at,
   History,
@@ -368,7 +369,16 @@ export function mountEditor(root: HTMLElement, libraryNotice = '') {
   editor.addEventListener('click', (e) => {
     const button = (e.target as Element).closest('button')
     if (!button || stroke) return
-    const { tool, action, facing, layer: next } = button.dataset
+    const { tool, action, facing, portrait, layer: next } = button.dataset
+    if (portrait !== undefined && selected) {
+      if (portrait && !portraitOptions(selected.profileId).some(({ id }) => id === portrait)) return
+      change(() => {
+        if (portrait) selected!.portraitId = portrait
+        else delete selected!.portraitId
+      })
+      get(`[data-portrait="${portrait}"]`).focus({ preventScroll: true })
+      return
+    }
     if (button.dataset.edit && selected) {
       draft = draftOrder(
         selected,

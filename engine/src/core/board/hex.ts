@@ -75,14 +75,14 @@ export function visibleAcross(from: Cell, to: Cell, obstacles: readonly Cell[]) 
   return true
 }
 
-export function pushPlan(state: Battle, target: Unit, axis: number, limit: number): PushPlan {
+export function pushPlan(state: Battle, target: Unit, axis: number, limit: number, ignore?: ReadonlySet<string>): PushPlan {
   const { cells } = state.content
   let cell = cells[target.hex]
   const path: Hex[] = []
   for (let n = 0; n < limit; n++) {
     const next = neighbors(cell, cells).find((c) => direction(cell, c) === axis)
     if (!next) return path.length ? { push: path } : { push: path, pushBlocked: { kind: 'edge' } }
-    const occupied = Object.values(state.units).some((u) => onField(u) && u.hex === next.hex)
+    const occupied = Object.values(state.units).some((u) => onField(u) && u.hex === next.hex && !ignore?.has(u.instanceId))
     if (next.blocksMovement || occupied) {
       if (path.length) break
       return { push: path, pushBlocked: { kind: occupied ? 'occupied' : 'obstacle', hex: next.hex } }

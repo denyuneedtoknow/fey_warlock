@@ -1,6 +1,7 @@
 import type { Battle, Content, Unit } from '../../contracts'
 import { advance, initiative } from './initiative'
 import { settle } from './turns'
+import { revealEnemies } from '../board/sight'
 
 export function createBattle(content: Content, rolls: readonly number[], attemptId = 1): Battle {
   return startBattle(prepareBattle(content, rolls, attemptId))
@@ -24,7 +25,7 @@ export function prepareBattle(content: Content, rolls: readonly number[], attemp
       reactionAvailable: true,
     }
   }
-  return {
+  const state: Battle = {
     events: [],
     content,
     units,
@@ -35,4 +36,6 @@ export function prepareBattle(content: Content, rolls: readonly number[], attemp
     order: initiative(content, rolls),
     skipped: [],
   }
+  revealEnemies(state)
+  return state
 }

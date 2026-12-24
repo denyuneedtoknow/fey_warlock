@@ -145,13 +145,13 @@ export function meleeHint(strike: Strike) {
   return `${formula(strike.attack)} · шкода ${formula(strike.damage)}${push}`
 }
 
-export function meleeDescription(event: StrikeEvent) {
+export function meleeDescription(event: StrikeEvent, hideDestination = false) {
   const {
     roll,
     melee: { strike, step },
     pushedTo,
   } = event
-  if (step === 'push') return pushedTo ? 'Відкинуто на ' + pushedTo : 'Ціль залишається на місці.'
+  if (step === 'push') return pushedTo ? hideDestination ? 'Ціль відкинуто за межі огляду.' : 'Відкинуто на ' + pushedTo : 'Ціль залишається на місці.'
   if (strike.chance) {
     const options = combatText.bite[event.knockedDown ? 'knockdown' : roll.hit ?? 'damage']
     return options[(roll.kept - 1) % options.length].replace('{damage}', String(roll.total))
@@ -159,7 +159,7 @@ export function meleeDescription(event: StrikeEvent) {
   return roll.hit ? hitLabels[roll.hit] : roll.total + ' шкоди'
 }
 
-export function meleePanel(strike: Strike, pending?: Melee, result?: StrikeEvent) {
+export function meleePanel(strike: Strike, pending?: Melee, result?: StrikeEvent, hideDestination = false) {
   const spec = pending?.spec ?? strike.attack
   const action =
     pending?.step === 'push'
@@ -200,7 +200,7 @@ export function meleePanel(strike: Strike, pending?: Melee, result?: StrikeEvent
     <div class="breakdown roll-sum">Разом<strong>${roll.total}</strong></div>
     <div class="combat-result ${failed ? 'failure' : 'success'}" role="status">
       <h3 class="outcome ${failed ? 'miss' : ''}"><span class="result-icon">${failed ? '×' : '✓'}</span>${title}</h3>
-      ${strike.chance ? `<p class="event-description">${escape(meleeDescription(result))}</p>` : ''}
+      ${strike.chance ? `<p class="event-description">${escape(meleeDescription(result, hideDestination))}</p>` : ''}
     </div>
     ${pending?.step === 'push' ? `<p class="save-note">На 1–${strike.chance} ціль відлетить до ${strike.push.at(-1)}.</p>` : ''}
     <div class="actions">${pending ? button : '<button class="primary" data-click="close">До поля</button>'}</div>`

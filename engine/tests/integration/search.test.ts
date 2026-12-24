@@ -62,7 +62,7 @@ test('без наказів третій власний хід запускає 
   round()
   expect(enemy().hex).toBe('F1')
   round()
-  expect(game.view.events).toContainEqual({ kind: 'search', actorId: enemy().instanceId, reason: 'timeout' })
+  expect(game.view.events).toContainEqual({ kind: 'search', actorId: enemy().instanceId, reason: 'timeout', visible: false })
   expect(enemy().hex).toBe('E3')
   const solo = play(ambush())
   expect(solo.game.view.events[0]).toMatchObject({ kind: 'search', reason: 'alone' })
@@ -149,7 +149,7 @@ test('два накази без контакту зараховуються, а
   expect(enemy().hex).toBe('F1')
   expect(enemy().search).toBeUndefined()
   round()
-  expect(game.view.events).toContainEqual({ kind: 'search', actorId: enemy().instanceId, reason: 'timeout' })
+  expect(game.view.events).toContainEqual({ kind: 'search', actorId: enemy().instanceId, reason: 'timeout', visible: false })
   expect(enemy().hex).toBe('E3')
 })
 

@@ -86,3 +86,28 @@ test('маршрут задається в наказах, кроки нумер
     expect(get('.ed-path strong').textContent).toBe('G4 → F4')
   })
 })
+
+test('портрет вибирається для окремого ворога й зберігається у чернетці разом із позицією', () => {
+  withEditor((get) => {
+    const gnome = '[data-portrait="assassin_dwarf"]'
+    const random = '[data-portrait=""]'
+    const token = '[data-hex=H4] b'
+    const original = get(token).getAttribute('style')
+    expect(get(random).getAttribute('aria-pressed')).toBe('true')
+    get(gnome).click()
+    expect(get(gnome).getAttribute('aria-pressed')).toBe('true')
+    const chosen = get(token).getAttribute('style')
+    expect(chosen).not.toBe(original)
+    expect(chosen).toContain('assassin_dwarf')
+    const savedEnemy = () =>
+      JSON.parse(localStorage.getItem('fey-warlock.editor.v1')!).enemies.find(
+        (enemy: { hex: string }) => enemy.hex === 'H4',
+      )
+    expect(savedEnemy().portraitId).toBe('assassin_dwarf')
+    get(random).click()
+    expect(get(random).getAttribute('aria-pressed')).toBe('true')
+    expect(savedEnemy().portraitId).toBeUndefined()
+    get('[data-action=undo]').click()
+    expect(get(token).getAttribute('style')).toBe(chosen)
+  })
+})

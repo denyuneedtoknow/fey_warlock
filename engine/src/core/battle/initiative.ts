@@ -1,3 +1,4 @@
+import { recordEvent } from '../board/sight'
 import { beginSearchTurn } from '../enemies/search'
 import { onField } from '../../contracts'
 import type { Battle, Content, Initiative } from '../../contracts'
@@ -47,7 +48,7 @@ export function advance(state: Battle): Battle {
     }
     if (unit.side === 'enemies' && !['thug', 'cautious_fighter', 'archer'].includes(unit.profileId)) {
       skipped.push({ actorId, round })
-      events.push({ kind: 'skip', actorId, round })
+      recordEvent({ ...state, units, events }, { kind: 'skip', actorId, round })
       units[actorId].provokedBy = undefined
       continue
     }

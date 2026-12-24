@@ -331,45 +331,47 @@
       "instanceId": "dionys_1",
       "profileId": "dionys",
       "hex": "E8",
-      "facing": 0
+      "facing": 5
     },
     {
       "instanceId": "shyp_1",
       "profileId": "shyp",
-      "hex": "F8",
-      "facing": 0
+      "hex": "G8",
+      "facing": 5
     }
   ],
   "enemies": [
     {
-      "instanceId": "thug_1",
-      "profileId": "thug",
-      "hex": "E3",
-      "facing": 1
-    },
-    {
       "instanceId": "thug_2",
       "profileId": "thug",
-      "hex": "G3",
+      "hex": "F2",
       "facing": 2
     },
     {
       "instanceId": "thug_3",
       "profileId": "thug",
-      "hex": "J3",
-      "facing": 2
+      "hex": "G2",
+      "facing": 2,
+      "portraitId": "thug_orc"
     },
     {
       "instanceId": "archer_1",
       "profileId": "archer",
-      "hex": "F2",
-      "facing": 2
+      "hex": "E3",
+      "facing": 1
     },
     {
-      "instanceId": "cautious_fighter_1",
-      "profileId": "cautious_fighter",
-      "hex": "J5",
-      "facing": 3
+      "instanceId": "thug_1",
+      "profileId": "thug",
+      "hex": "I4",
+      "facing": 2,
+      "portraitId": "thug_orc"
+    },
+    {
+      "instanceId": "thug_4",
+      "profileId": "thug",
+      "hex": "E5",
+      "facing": 1
     }
   ],
   "turnOrder": "initiative",

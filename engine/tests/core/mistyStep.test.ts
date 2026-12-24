@@ -38,7 +38,10 @@ test('Крок обирає вільний видимий гекс до шест
     mistyStepsUsed: 1,
   })
   expect(result.state.units.thug_1.reactionAvailable).toBe(true)
-  expect(result.state.events).toEqual([{ kind: 'mistyStep', actorId: hero, from: 'B5', to: 'H5' }])
+  const enemies = ['thug_1', 'fighter_1', 'archer_1']
+  expect(result.state.events).toEqual([
+    { kind: 'mistyStep', actorId: hero, from: 'B5', to: 'H5', sight: [enemies, enemies] },
+  ])
   expect(state.units[hero].hex).toBe('B5')
   expect(apply(result.state, command).ok).toBe(false)
   state.units[hero].hex = 'B4'

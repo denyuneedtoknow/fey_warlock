@@ -17,6 +17,9 @@
 | Стрілець із пов’язкою на оці | [PNG](archer.png) | [WebP](../../runtime/portraits/archer.webp) | 15% |
 | Вбивця в каптурі й масці | [PNG](cautious_fighter.png) | [WebP](../../runtime/portraits/cautious_fighter.webp) | 35% |
 | Головоріз із довбнею | [PNG](thug.png) | [WebP](../../runtime/portraits/thug.webp) | 15% |
+| Головоріз-орк | [PNG](thug_orc.png) | [PNG 512 × 512](../../runtime/portraits/thug_orc.png) | 15% |
+| Вбивця-гном | [PNG](assassin_dwarf.png) | [PNG 512 × 512](../../runtime/portraits/assassin_dwarf.png) | 15% |
+| Стрілець-ельфійка | [PNG](archer_elf.png) | [PNG 512 × 512](../../runtime/portraits/archer_elf.png) | 15% |
 
 ## Піксельні портрети
 

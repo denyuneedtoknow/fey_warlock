@@ -52,19 +52,42 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
   let selected: Shot | undefined
   let selectedStrike: Strike | undefined
   let distracting = false
+  const knownEnemies = new Set(app.view.participants.filter((u) => u.side === 'enemies' && u.revealed).map((u) => u.instanceId))
   const participant = (id: string) => app.view.participants.find((p) => p.instanceId === id)!
-  // Стартовий гекс залишається позначкою однотипного ворога протягом усього бою.
-  const names = new Map(content.spawns.map(({ instanceId, profileId, hex }) => {
+  // Номер відрізняє однотипних ворогів, не видаючи їхніх стартових гексів.
+  const names = new Map(content.spawns.map(({ instanceId, profileId }) => {
     const repeated = content.spawns.some(p => p.profileId === profileId && p.instanceId !== instanceId)
-    return [instanceId, content.profiles[profileId].name + (repeated ? ' [' + hex + ']' : '')]
+    const number = content.spawns.filter(p => p.profileId === profileId).findIndex(p => p.instanceId === instanceId) + 1
+    return [instanceId, content.profiles[profileId].name + (repeated ? ' №' + number : '')]
   }))
-  const name = (id: string) => names.get(id)!
+  const name = (id: string) => {
+    const unit = participant(id)
+    return unit?.side === 'enemies' && !unit.revealed ? 'Невідомий ворог' : names.get(id)!
+  }
   let die: Die = 20
   let mode: RollMode = 'normal'
-  const at = (hex: Hex) => app.view.participants.find((u) => onField(u) && u.hex === hex)
+  const at = (hex: Hex) => app.view.participants.find((u) => onField(u) && u.visibleToHeroes && u.hex === hex)
   const target = (shot: Shot) => app.view.participants.find((u) => u.instanceId === shot.targetId)!
   const locked = () => !!app.view.cast?.pending || !!app.view.melee
-  const scene = new Alley(app.view, { point, pick, rightClick })
+  const scene = new Alley(app.view, {
+    point, pick, rightClick,
+    sight(visibleEnemies, finalized, displayedView) {
+      if (displayedView.attemptId !== app.view.attemptId) return
+      let changed = false
+      for (const id of visibleEnemies) {
+        if (!knownEnemies.has(id)) { knownEnemies.add(id); changed = true }
+      }
+      if (finalized) {
+        for (const unit of displayedView.participants) {
+          if (unit.side === 'enemies' && unit.revealed && !knownEnemies.has(unit.instanceId)) {
+            knownEnemies.add(unit.instanceId)
+            changed = true
+          }
+        }
+      }
+      if (changed) get('turns').innerHTML = turnOrder(displayedView, name, knownEnemies).strip
+    },
+  })
   const game = createGame(board, scene)
   const abort = new AbortController()
   const signal = abort.signal
@@ -94,7 +117,7 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
         return `${mist.spell.name} · До ${mist.spell.rangeFt / step} гексів · Бонусна дія · Раз за бій`
       if (!mist.targets.has(hex)) return hex + ' · Оберіть підсвічений вільний гекс'
       const watched = app.view.participants.some(
-        (u) => u.watch?.hex === hex && (!u.watch.targetId || u.watch.targetId === active.instanceId),
+        (u) => u.visibleToHeroes && u.watch?.hex === hex && (!u.watch.targetId || u.watch.targetId === active.instanceId),
       )
       if (watched) get('prompt').classList.add('danger')
       return `${mist.spell.name} · ${active.hex} → ${hex} · Бонусна дія${watched ? ' · Під прицілом!' : ' · Без атаки при нагоді'}`
@@ -114,7 +137,7 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
       return `Промінь ${blast.beam} з ${blast.spell.beams} · До ${blast.spell.rangeFt / step} гексів · Оберіть підсвіченого ворога`
     }
     const unit = hex && at(hex)
-    const mark = hex && app.view.participants.find((u) => u.watch?.hex === hex)?.watch
+    const mark = hex && app.view.participants.find((u) => u.visibleToHeroes && u.watch?.hex === hex)?.watch
     if (mark && (unit || !routes.has(mark.hex) || (mark.targetId && mark.targetId !== active.instanceId))) {
       if (!mark.targetId || mark.targetId === active.instanceId) get('prompt').classList.add('danger')
       return mark.hex + ' · Під прицілом · ' + (mark.targetId ? 'Ціль — ' + name(mark.targetId) : 'Будь-який герой')
@@ -127,9 +150,9 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
     if (!hex) return 'ЛКМ — рух · ПКМ — повернутися'
     const path = routes.get(hex)
     if (!path) return hex + ' · За межами руху'
-    const threats = app.threats(path)
+    const threats = app.threats(path).filter((u) => u.visibleToHeroes)
     const watch = app.view.participants.find(
-      (u) => u.watch && (!u.watch.targetId || u.watch.targetId === active.instanceId) && path.includes(u.watch.hex),
+      (u) => u.visibleToHeroes && u.watch && (!u.watch.targetId || u.watch.targetId === active.instanceId) && path.includes(u.watch.hex),
     )?.watch
     if (threats.length || watch) get('prompt').classList.add('danger')
     const warning = threats.length
@@ -148,7 +171,7 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
   }
 
   function point(hex?: Hex) {
-    if (app.path || dialog.open || opening) return
+    if (app.path || dialog.open || opening || scene.isAnimating) return
     if (app.landing) hex = app.landing
     scene.trace(hex)
     get('prompt').classList.remove('danger')
@@ -157,14 +180,12 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
 
   function redraw() {
     const { participants, active, step } = app.view
-    for (const side of ['heroes', 'enemies']) {
-      get(side).innerHTML = participants
-        .filter((u) => u.side === side)
+      get('heroes').innerHTML = participants
+        .filter((u) => u.side === 'heroes')
         .map((u) => member(u, u === active))
         .join('')
-    }
     get('round').textContent = String(app.view.round).padStart(2, '0')
-    get('turns').innerHTML = turnOrder(app.view, name).strip
+    get('turns').innerHTML = turnOrder(app.view, name, knownEnemies).strip
     if (active) {
       cursor = active.hex
       get('movement').innerHTML = movement(active, step)
@@ -189,7 +210,10 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
       save.classList.toggle('success', roll.save.passed)
       save.classList.toggle('failure', !roll.save.passed)
       const unit = participants.find((u) => u.instanceId === roll.save!.targetId)!
-      const outcome = roll.save.passed ? '✓ Успіх · устояв' : '× Провал · відкинуто на ' + unit.hex
+      const moved = app.view.events.some((e) => e.kind === 'move' && e.forced && e.actorId === unit.instanceId)
+      const outcome = roll.save.passed ? '✓ Успіх · устояв' :
+        !moved ? '× Провал · ціль залишається на місці' :
+        unit.visibleToHeroes ? '× Провал · відкинуто на ' + unit.hex : '× Провал · ціль відкинуто'
       save.textContent = `${unit.profile.name} · ${rollLog(roll)} проти DC ${roll.save.dc} · ${outcome}`
     }
     get('count').textContent = String(log.length)
@@ -309,7 +333,12 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
     if (roll?.save) {
       const outcome = roll.save.passed
         ? 'Успіх · залишається на ' + unit.hex
-        : 'Провал · ' + [unit.hex, ...shot.push].join(' → ')
+        : (() => {
+            const movement = app.view.events.find((e) => e.kind === 'move' && e.forced && e.actorId === unit.instanceId)
+            return movement?.kind === 'move' && movement.sight?.every((ids) => ids.includes(unit.instanceId))
+              ? 'Провал · ' + [movement.from, ...movement.path].join(' → ')
+              : movement ? 'Провал · ціль відкинуто' : 'Провал · ціль залишається на місці'
+          })()
       log.unshift(
         `${name(unit.instanceId)} · Ряткидок Сили · ${rollLog(roll)} проти DC ${roll.save.dc} · ${outcome}`,
       )
@@ -324,12 +353,32 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
   function note(message: string) {
     get('combat-note').hidden = !message
     get('combat-note').textContent = message
+    get('combat-note').title = message
   }
 
   function report() {
     const messages: string[] = []
     for (const event of app.view.events) {
       if (event.kind === 'blast') continue // Опис променя й кидок уже додає roll().
+      if (event.kind === 'move' && event.forced) continue
+      const hiddenRoute = event.kind === 'move' && participant(event.actorId)?.side === 'enemies' &&
+        event.sight?.some((visible) => !visible.includes(event.actorId))
+      if (event.visible === false || hiddenRoute) {
+        if (event.kind === 'strike') {
+          const { strike, step } = event.melee
+          const target = participant(strike.targetId)
+          if (target?.side === 'heroes' && (step === 'damage' || event.roll.hit === 'miss')) {
+            const outcome = step === 'damage' ? event.roll.total + ' шкоди' : 'Промах'
+            const message = 'Невідомий ворог → ' + target.profile.name + ' · ' + outcome
+            log.unshift(message)
+            messages.push(message)
+          }
+        } else if (log[0] !== 'Потаємні переміщення') {
+          log.unshift('Потаємні переміщення')
+          messages.push('Потаємні переміщення')
+        }
+        continue
+      }
       if (event.kind === 'strike') {
         const { strike, step } = event.melee
         const prefix = strike.sneak
@@ -341,7 +390,7 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
             : ''
         const label = prefix + strike.name + (strike.ranged && strike.reaction ? ' · ' + strike.to : '')
         const who = name(strike.attackerId) + ' → ' + name(strike.targetId)
-        const result = meleeDescription(event)
+        const result = meleeDescription(event, !!event.pushedTo && !participant(strike.targetId).visibleToHeroes)
         const outcome = step === 'damage' && !event.hp ? ' · 0 HP' : ''
         const description = event.roll.hit && !strike.chance ? '' : ' · ' + result
         log.unshift(`${who} · ${label} · ${rollLog(event.roll)}${description}${outcome}`)
@@ -373,8 +422,8 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
         const { order } = event
         const action = order.action === 'wait' ? 'Завершити хід' :
           order.action === 'search' ? 'Шукати ворога' :
-          order.action === 'route' ? 'Пройти маршрутом · ' + order.path.join(' → ') :
-          (order.action === 'move' ? 'Вийти на ' : 'Приціл на ') + order.hex
+          order.action === 'route' ? 'Пройти маршрутом' :
+          order.action === 'move' ? 'Рух' : 'Приціл'
         log.unshift(`Хід ${order.turn} · ${name(event.actorId)} · ${event.from} · Наказ · ${action}` +
           (event.failed ? ' · Наказ неможливо виконати повністю, далі діє ШІ' : ''))
       } else if (event.kind === 'watch') {
@@ -405,7 +454,7 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
         log.unshift(`Раунд ${event.round} · ${name(event.actorId)} ${text}`)
       }
     }
-    note(messages.join(' · '))
+    if (messages.length) note(messages[messages.length - 1])
   }
 
   function aimShyp(distract: boolean) {
@@ -434,7 +483,8 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
       log.unshift(`Раунд ${round} · Ходить ${active.profile.name}`)
     redraw()
     if (melee?.step === 'attack') return show(meleeTitle(melee.strike), meleePanel(melee.strike, melee))
-    show(meleeTitle(strike), meleePanel(strike, melee, result))
+    show(meleeTitle(strike), meleePanel(strike, melee, result,
+      !!result?.pushedTo && !participant(strike.targetId).visibleToHeroes))
   }
 
   function finishBattle() {
@@ -460,6 +510,8 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
   }
 
   function beginBattle() {
+    knownEnemies.clear()
+    for (const unit of app.view.participants) if (unit.side === 'enemies' && unit.revealed) knownEnemies.add(unit.instanceId)
     opening = 'rolls'
     stepping = false
     aiming = false
@@ -468,8 +520,6 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
     distracting = false
     log.length = 0
     log.push('Ініціатива · ' + turnOrder(app.view, name).summary)
-    if (new Set(content.spawns.map(p => p.profileId)).size < content.spawns.length)
-      log.push('Квадратні дужки позначають стартовий гекс однотипних ворогів.')
     note('')
     scene.trace()
     get('prompt').classList.remove('danger')
@@ -499,7 +549,7 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
   }
 
   function rightClick(hex: Hex) {
-    if (opening || dialog.open) return
+    if (opening || dialog.open || scene.isAnimating) return
     if (app.path || aiming || stepping) return cancel()
     if (!app.view.active) return
     const error = app.face(hex)
@@ -514,7 +564,7 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
   }
 
   function pick(hex: Hex) {
-    if (opening || dialog.open) return
+    if (opening || dialog.open || scene.isAnimating) return
     cursor = hex
     if (stepping) {
       if (app.landing === hex) return confirm()
@@ -670,6 +720,7 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
       const { detail, click } = btn.dataset
       if (click === 'editor') return exitTest?.()
       if (opening && click !== 'enterBattle') return
+      if (scene.isAnimating && !dialog.open) return
       if (btn.dataset.die || btn.dataset.mode) {
         if (btn.dataset.die) {
           die = Number(btn.dataset.die) as Die
@@ -703,7 +754,7 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
   document.addEventListener(
     'keydown',
     (event) => {
-      if (opening || dialog.open || event.altKey || event.metaKey || event.ctrlKey) return
+      if (opening || dialog.open || scene.isAnimating || event.altKey || event.metaKey || event.ctrlKey) return
       const key = event.key
       if (key === 'Escape') cancel()
       else if (key === '1' || key === '2') {

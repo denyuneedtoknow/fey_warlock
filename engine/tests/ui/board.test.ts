@@ -4,6 +4,7 @@ import { session } from '../../src/app'
 import { loadContent } from '../../src/content'
 import { center, decorations } from '../../src/ui/terrain'
 import { paintedPortraits } from '../../src/ui/portraits'
+import { archetypeBadges } from '../../src/ui/archetypeBadges'
 
 vi.mock('phaser', () => ({
   Scene: class {},
@@ -56,26 +57,38 @@ test('сцена показує доступні цілі, два місця п�
     setScale: vi.fn().mockReturnThis(),
     add: vi.fn().mockReturnThis(),
     setPosition: vi.fn(),
+    setVisible: vi.fn(),
     destroy: vi.fn(),
   }))
-  const image = vi.fn(() => ({ setScale: vi.fn().mockReturnThis() }))
+  const image = vi.fn(() => ({
+    setScale: vi.fn().mockReturnThis(),
+    setDisplaySize: vi.fn().mockReturnThis(),
+  }))
   const text = vi.fn(() => ({ setOrigin: vi.fn().mockReturnThis() }))
   Object.assign(scene, {
     overlay,
     track,
     steps: { setVisible: vi.fn() },
-    textures: { exists: (key: string) => paintedPortraits.has(key.replace(/^token:/, '')) },
+    textures: { exists: (key: string) => key.startsWith('archetype:')
+      ? archetypeBadges.has(key.slice('archetype:'.length))
+      : paintedPortraits.has(key.slice('token:'.length)) },
     add: { graphics, container, text, image },
   })
   scene.draw(game.view, undefined, true)
-  expect(image).toHaveBeenCalledTimes(5)
-  for (const unit of game.view.participants)
-    expect(image).toHaveBeenCalledWith(0, 0, 'token:' + unit.profileId)
+  const visible = game.view.participants.filter((u) => u.visibleToHeroes)
+  expect(image).toHaveBeenCalledTimes(visible.length * 2 - 2)
+  for (const unit of visible) {
+    expect(image).toHaveBeenCalledWith(0, 0, 'token:' + (unit.portraitId ?? unit.profileId))
+    if (unit.side === 'enemies')
+      expect(image).toHaveBeenCalledWith(0, 22, 'archetype:' + unit.profileId)
+  }
+  for (const unit of game.view.participants.filter((u) => !u.visibleToHeroes))
+    expect(image).not.toHaveBeenCalledWith(0, 0, 'token:' + (unit.portraitId ?? unit.profileId))
   expect(text).not.toHaveBeenCalled()
   expect(overlay.fillPoints).toHaveBeenCalledTimes(2)
-  expect(container).toHaveBeenCalledTimes(5)
-  // Друга група графіки в контейнері — персональна шкала HP героя.
-  expect(container.mock.results.map(({ value }) => value.add.mock.calls.length)).toEqual([2, 2, 1, 1, 1])
+  expect(container).toHaveBeenCalledTimes(visible.length)
+  // Після портрета й контуру додаємо шкалу HP героя або значок ворога.
+  expect(container.mock.results.map(({ value }) => value.add.mock.calls.length)).toEqual(visible.map(() => 2))
   scene.trace('I5')
   for (const hex of ['J5', 'K5']) {
     const { x, y } = center(data.cells[hex])
@@ -88,11 +101,11 @@ test('сцена показує доступні цілі, два місця п�
   overlay.fillPoints.mockClear()
   scene.draw(game.view, undefined, true)
   expect(enemy.destroy).toHaveBeenCalledOnce()
-  expect(container).toHaveBeenCalledTimes(4)
+  expect(container).toHaveBeenCalledTimes(visible.length - 1)
   expect(overlay.fillPoints).toHaveBeenCalledTimes(1)
 })
 
-test('на зайнятому Шипом гексі позначка Діоніса ширша за фігурку й не зникає від наведення', () => {
+test('приціл прихованого Стрільця не видає засідку, а видима мітка не зникає від наведення', () => {
   const data = loadContent()
   data.spawns[4].hex = 'H5'
   const rolls = [20, 11, 1, 1, 1]
@@ -112,6 +125,10 @@ test('на зайнятому Шипом гексі позначка Діоні�
     steps: { setVisible: vi.fn() },
     displayed: game.view,
   })
+  scene.draw(game.view)
+  expect(sights.strokeCircle).not.toHaveBeenCalled()
+  sights.clear.mockClear()
+  Object.assign(scene, { visibleEnemies: new Set(['archer_1']) })
   scene.draw(game.view)
   scene.trace('B5')
   const { x, y } = center(data.cells.B5)

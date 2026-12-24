@@ -1,3 +1,4 @@
+import { recordEvent } from '../board/sight'
 import { onField, type Battle, type Hex, type Unit } from '../../contracts'
 import { distance, visibleAcross } from '../board/hex'
 import { canSee, destinations } from '../board/navigation'
@@ -20,7 +21,7 @@ export function beginSearchTurn(state: Battle, actor: Unit) {
   if (!order && !alone && actor.turnsWithoutSight <= 2) return
   actor.search = { inspected: [] }
   if (!order)
-    state.events.push({ kind: 'search', actorId: actor.instanceId, reason: alone ? 'alone' : 'timeout' })
+    recordEvent(state, { kind: 'search', actorId: actor.instanceId, reason: alone ? 'alone' : 'timeout' })
 }
 
 export function inspect(state: Battle, actor: Unit) {

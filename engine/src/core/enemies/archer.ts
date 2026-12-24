@@ -1,3 +1,4 @@
+import { recordEvent } from '../board/sight'
 import { onField, type Battle, type Hex, type Profile, type Unit } from '../../contracts'
 import { distance, facingToward } from '../board/hex'
 import { canSee, destinations } from '../board/navigation'
@@ -30,7 +31,7 @@ function inRange(state: Battle, actor: Unit, from: Hex, to: Hex) {
 
 export function cancelWatch(state: Battle, actor: Unit) {
   if (!actor.watch) return
-  state.events.push({
+  recordEvent(state, {
     kind: 'watch',
     actorId: actor.instanceId,
     from: actor.hex,
@@ -46,7 +47,7 @@ export function watchHex(state: Battle, actor: Unit, hex: Hex) {
   actor.watch = { hex }
   actor.facing = facingToward(state.content.cells[actor.hex], state.content.cells[hex])
   actor.actionAvailable = false
-  state.events.push({ kind: 'watch', actorId: actor.instanceId, from: actor.hex, hex, active: true })
+  recordEvent(state, { kind: 'watch', actorId: actor.instanceId, from: actor.hex, hex, active: true })
   return true
 }
 
@@ -65,7 +66,7 @@ export function observeStep(state: Battle, hero: Unit, from: Hex) {
     )
       continue
     enemy.watch = { targetId, hex: from }
-    state.events.push({
+    recordEvent(state, {
       kind: 'watch',
       actorId: enemy.instanceId,
       from: enemy.hex,

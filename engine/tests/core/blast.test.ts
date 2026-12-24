@@ -4,7 +4,7 @@ import { loadContent, sources } from '../../src/content'
 import { dice, type Cell, type RollSpec } from '../../src/contracts'
 import { apply, createBattle } from '../../src/core'
 import { attackResult, resolveRoll, rollMode } from '../../src/core/combat/dice'
-import { distance, visible } from '../../src/core/board/hex'
+import { distance, pushPlan, visible } from '../../src/core/board/hex'
 
 const thug = 'thug_1',
   archer = 'archer_1',
@@ -16,6 +16,16 @@ function start(rolls: number[] = [], data = loadContent()) {
   const enemy = (id = thug) => game.view.participants.find((u) => u.instanceId === id)!
   return { game, die, enemy }
 }
+
+test('прогноз поштовху може не розкривати невидиму фішку, але фактичний шлях зупиняється перед нею', () => {
+  const data = loadContent()
+  const state = createBattle(data, [20, 1, 1, 1, 1])
+  state.units[fighter].hex = 'J5'
+  const target = state.units[thug]
+  expect(pushPlan(state, target, 0, 2, new Set([fighter])).push).toEqual(['J5', 'K5'])
+  expect(pushPlan(state, target, 0, 2).push).toEqual([])
+  expect(pushPlan(state, target, 0, 2).pushBlocked).toEqual({ kind: 'occupied', hex: 'J5' })
+})
 
 test('усі кубики, допустимі грані й окремий вибір d20', () => {
   for (const die of dice) {
@@ -99,6 +109,10 @@ test('рівність AC влучає, поштовх спільний, дру�
     save: { dc: 14, passed: false, targetId: thug },
   })
   expect(enemy()).toMatchObject({ hex: 'K5', facing: 3 })
+  const push = game.view.events.find((event) => event.kind === 'move')
+  expect(push).toMatchObject({ actorId: thug, from: 'I5', path: ['J5', 'K5'], forced: true })
+  expect(push?.sight).toHaveLength(3)
+  expect(push?.sight?.every((frame) => frame.includes(thug))).toBe(true)
   expect(game.view.blast?.shots.has(thug)).toBe(false)
   expect(game.attack(thug)).toBeTruthy()
   expect(game.view.blast?.shots.get(fighter)?.push).toEqual([])

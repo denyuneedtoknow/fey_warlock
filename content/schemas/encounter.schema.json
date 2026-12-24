@@ -26,6 +26,10 @@
         "type": "object",
         "$ref": "#/$defs/spawn",
         "properties": {
+          "portraitId": {
+            "description": "Необов’язковий вибір конкретного портрета з пулу архетипу. Без поля гру визначає випадково.",
+            "$ref": "#/$defs/id"
+          },
           "preferredTargetId": { "$ref": "#/$defs/id" },
           "orders": {
             "description": "Один наказ на початок вказаного власного ходу ворога.",

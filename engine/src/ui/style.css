@@ -130,10 +130,16 @@ nav .icon,
   justify-content: space-between;
 }
 .title {
-  margin: 26px 0 21px;
+  margin: 16px 0 10px;
   align-items: end;
   flex-wrap: wrap;
   gap: 12px;
+}
+.location {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  flex-wrap: wrap;
 }
 .eyebrow {
   font-weight: 600;
@@ -150,10 +156,12 @@ nav .icon,
 h1 {
   font: 600 clamp(32px, 3.4vw, 48px)/1.1 var(--display);
   letter-spacing: -0.5px;
-  margin-top: 5px;
+  margin-top: 0;
 }
 .phase {
-  gap: 22px;
+  gap: 16px;
+  justify-content: flex-start;
+  margin: 0 0 12px;
   font-size: 15px;
   color: var(--soft);
   padding-bottom: 6px;
@@ -165,12 +173,16 @@ h1 {
 #turns {
   font-size: 14px;
   gap: 6px;
+  justify-content: flex-start;
+  overflow-x: auto;
+  padding: 3px;
 }
 #turns > :first-child {
   margin-right: 6px;
 }
 .turn {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 6px;
   padding: 3px 7px 3px 3px;
@@ -185,6 +197,47 @@ h1 {
   width: 36px;
   height: 36px;
   border-radius: 4px;
+}
+.turn > .compact-portrait > img:first-child {
+  width: 44px;
+  height: 44px;
+}
+.compact-portrait {
+  position: relative;
+  flex: none;
+  display: block;
+}
+.unknown-portrait {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #252d30;
+  color: #f0d49b;
+  font: 600 30px var(--display);
+}
+.compact-portrait.unknown-portrait {
+  width: 44px;
+  height: 44px;
+  border-radius: 4px;
+}
+.portrait.unknown-portrait {
+  display: inline-flex;
+}
+.compact-portrait > img:first-child {
+  display: block;
+}
+.portrait > .archetype-badge,
+.compact-portrait > .archetype-badge {
+  position: absolute;
+  bottom: -3px;
+  right: -3px;
+  width: 20px;
+  height: 20px;
+  pointer-events: none;
+}
+.compact-portrait > .archetype-badge {
+  width: 16px;
+  height: 16px;
 }
 .turn b {
   min-width: 2ch;
@@ -233,7 +286,7 @@ h1 {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(295px, 25%, 346px);
   gap: 22px;
-  align-items: stretch;
+  align-items: start;
 }
 .arena,
 aside,
@@ -365,7 +418,7 @@ aside {
 .party {
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: flex-start;
   padding: 18px 15px;
   flex: 1;
   background: linear-gradient(150deg, #182329, #11181e);
@@ -727,10 +780,7 @@ p + p,
     gap: 10px;
   }
   .party {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    align-content: start;
-    column-gap: 14px;
+    display: flex;
     padding: 12px;
   }
   .party h2,
@@ -1114,8 +1164,14 @@ p + p,
 }
 #combat-note {
   color: var(--gold);
-  margin-bottom: 6px;
   font-size: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--paper);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .prompt.danger {
   padding-left: 0;
@@ -1199,8 +1255,8 @@ dialog button[data-click="editor"], .initiative-content > a {
 .phase, #turns {
   min-width: 0;
   max-width: 100%;
-  flex-wrap: wrap;
 }
+#turns { flex-wrap: nowrap; }
 @media (max-width: 625px) {
   nav a span { display: none }
   nav a { min-height: 40px }

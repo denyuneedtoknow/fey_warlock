@@ -1,7 +1,7 @@
 import type { Battle, Command, Preview, Result } from '../../contracts'
 import { previewMove } from '../board/heroMovement'
 import { direction, facingToward } from '../board/hex'
-import { relocate } from '../board/sight'
+import { recordEvent, relocate, visibleEnemyIds } from '../board/sight'
 import { resolveRoll, validFaces } from '../combat/dice'
 import { beginStrike, biteTargets, resolveStrike, triggerRage } from '../combat/melee'
 import { cancelWatch } from '../enemies/archer'
@@ -111,8 +111,8 @@ export function apply(state: Battle, command: Command): Result {
       const from = actor.hex
       actor.bonusActionAvailable = false
       actor.mistyStepsUsed = (actor.mistyStepsUsed ?? 0) + 1
-      relocate(next, actor, command.target)
-      next.events.push({ kind: 'mistyStep', actorId, from, to: actor.hex })
+      const sight: [string[], string[]] = [visibleEnemyIds(next), relocate(next, actor, command.target)]
+      recordEvent(next, { kind: 'mistyStep', actorId, from, to: actor.hex, sight })
       afterHeroMove(next, actor, from)
       break
     }
@@ -140,7 +140,7 @@ export function apply(state: Battle, command: Command): Result {
       const roll = resolveRoll({ die: 20, count: 1, mode: 'normal', bonuses: [] }, [command.face])
       actor.retreatRolled = true
       actor.disengaged = roll.total >= next.retreatCheck!.successMin
-      next.events.push({ kind: 'retreat', actorId, roll, success: actor.disengaged })
+      recordEvent(next, { kind: 'retreat', actorId, roll, success: actor.disengaged })
       next.retreatCheck = undefined
       break
     }
