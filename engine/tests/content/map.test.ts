@@ -42,6 +42,25 @@ test('обидві сутички v2 збігаються з міграцією 
   }
 })
 
+test('схема приймає накази й необов’язкові поля ворога, але відхиляє зайві та неповні дані', () => {
+  const valid = structuredClone(scripted)
+  Object.assign(valid.enemies[0], { portraitId: 'assassin_dwarf', preferredTargetId: 'dionys_1' })
+  expect(readEncounter(valid).encounter.enemies[0]).toMatchObject({
+    portraitId: 'assassin_dwarf',
+    preferredTargetId: 'dionys_1',
+    orders: [{ turn: 1, action: 'wait' }, { turn: 2, action: 'route', path: ['B2', 'B3'] }],
+  })
+  const extra = structuredClone(valid)
+  Object.assign(extra.enemies[0], { hp: 20 })
+  expect(() => readEncounter(extra)).toThrow(/enemies\[0\]\.hp/)
+  const missing = structuredClone(valid)
+  Reflect.deleteProperty(missing.enemies[0], 'facing')
+  expect(() => readEncounter(missing)).toThrow(/enemies\[0\]\.facing/)
+  const invalidOrder = structuredClone(valid)
+  Object.assign(invalidOrder.enemies[0].orders![0], { hex: 'B2' })
+  expect(() => readEncounter(invalidOrder)).toThrow()
+})
+
 test('міграція розрізняє автоматичне, вимкнене та ручне освітлення', () => {
   const old = oldMap()
   for (const lamps of [[], ['A1', 'K2']]) {

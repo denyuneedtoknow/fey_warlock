@@ -24,8 +24,13 @@
       "uniqueItems": true,
       "items": {
         "type": "object",
-        "$ref": "#/$defs/spawn",
+        "required": ["instanceId", "profileId", "hex", "facing"],
+        "additionalProperties": false,
         "properties": {
+          "instanceId": { "$ref": "#/$defs/id" },
+          "profileId": { "$ref": "#/$defs/id" },
+          "hex": { "$ref": "#/$defs/hex" },
+          "facing": { "$ref": "#/$defs/spawn/properties/facing" },
           "portraitId": {
             "description": "Необов’язковий вибір конкретного портрета з пулу архетипу. Без поля гру визначає випадково.",
             "$ref": "#/$defs/id"
@@ -63,8 +68,7 @@
             "uniqueItems": true,
             "items": { "$ref": "#/$defs/hex" }
           }
-        },
-        "unevaluatedProperties": false
+        }
       }
     },
     "turnOrder": { "const": "initiative" },
