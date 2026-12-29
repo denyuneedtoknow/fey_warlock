@@ -38,6 +38,8 @@ export function advance(state: Battle): Battle {
     units[actorId] = {
       ...unit,
       turnNumber,
+      grewSpikes: false,
+      scentedEnemies: undefined,
       dashed: false,
       movementFt: content.profiles[unit.profileId].speedFt,
       actionAvailable: true,
@@ -54,6 +56,7 @@ export function advance(state: Battle): Battle {
     }
     const pendingOrder = unit.orders?.find((order) => order.turn === turnNumber)
     const next = { ...state, round, activeId: actorId, skipped, units, events, pendingOrder }
+    if (next.spikes?.casterId === actorId && turnNumber >= next.spikes.expires) next.spikes = undefined
     if (unit.side === 'enemies') beginSearchTurn(next, units[actorId])
     return next
   }

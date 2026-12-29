@@ -63,12 +63,15 @@ export function layout(name: string) {
           <div class="bar">
             <div id="movement"></div>
             <div class="tools">
+              <div id="zone" hidden></div>
               <div id="save" role="status" hidden></div>
               <div id="abilities">
                 <button id="spell" data-click="spell" hidden>${icon('blast')}Потойбічний Постріл</button>
+                <button id="growth" data-click="growth" hidden>Ріст Шипів</button>
                 <button id="mistyStep" data-click="mistyStep" hidden></button>
                 <button id="dagger" data-click="dagger" hidden>Удар кинджалом</button>
                 <button id="bite" data-click="bite" hidden>Укус</button>
+                <button id="scent" data-click="scent" hidden>Нюх</button>
                 <button id="distract" data-click="distract" hidden>Відволікти</button>
                 <button id="disengage" data-click="disengage" hidden title="За дію захищає від атак при нагоді до кінця ходу">Відхід</button>
               </div>
@@ -109,18 +112,32 @@ function enemyStatus(unit: Participant) {
   return unit.hp === unit.profile.maxHp ? roles[unit.profileId] : condition(unit)
 }
 
+function pactSlots(unit: Participant) {
+  const magic = unit.profile.spellcasting
+  if (!magic?.pactSlots) return ''
+  const total = magic.pactSlots
+  const left = total - (unit.slotsUsed ?? 0)
+  const gems = Array.from({ length: total }, (_, i) =>
+    `<i class="pact-gem${i < left ? ' filled' : ''}"></i>`
+  ).join('')
+  return `<span class="pact-slots" id="slots-${unit.instanceId}" title="Слоти заклять Пакту · рівень ${magic.slotLevel}">
+    Слоти Пакту <span class="pact-count"><span aria-hidden="true">${gems}</span>${left}/${total}</span>
+  </span>`
+}
+
 export function member(unit: Participant, active: boolean) {
   const p = unit.profile
   const name = escape(p.name)
   const hero = unit.side === 'heroes'
   const id = unit.instanceId
+  const slots = hero ? pactSlots(unit) : ''
   const info = `<button data-detail="${id}" aria-label="Картка · ${name}" title="Картка · ${name}">${icon('info')}</button>`
   const hp = `<span class="hp">${icon('heart')}${unit.hp} / ${p.maxHp}<span class="hp-line"><i style="width:${(100 * unit.hp) / p.maxHp}%"></i></span></span>`
   return `<div class="member ${active ? 'active' : ''}">
-    <button data-detail="${id}" aria-current="${active}" aria-label="Оглянути · ${name}">
+    <button data-detail="${id}" aria-current="${active}" aria-label="Оглянути · ${name}"${slots ? ` aria-describedby="slots-${id}"` : ''}>
       ${portrait(unit)}
       <span class="summary"><span class="name">${name} <small>${unit.escaped ? '—' : unit.hex}</small></span>
-      ${hero ? hp : `<span class="role">${enemyStatus(unit)}</span>`}
+      ${hero ? hp + slots : `<span class="role">${enemyStatus(unit)}</span>`}
       </span>
       ${hero ? '' : icon('arrow')}
     </button>
@@ -180,7 +197,7 @@ export function card(unit: Participant, view: View) {
     `<div class="values"><b>${unit.hp} / ${p.maxHp} HP</b><b>AC ${p.ac}</b><b>Рух · ${unit.movementFt} фт</b></div>
     <div class="stats">${stats.map(([title, id]) => `<span>${title}<b>${p.abilities[id]}</b></span>`).join('')}</div>
     ${p.actions?.misty_step ? `<p>${unit.bonusActionAvailable ? 'Бонусна дія доступна' : 'Бонусну дію витрачено'} · ${escape(p.actions.misty_step.name)} ${p.actions.misty_step.usesPerEncounter - (unit.mistyStepsUsed ?? 0)}/${p.actions.misty_step.usesPerEncounter}</p>` : ''}
-    <p>${unit.actionAvailable ? 'Дія доступна' : 'Дію витрачено'}${p.spellcasting ? ' · Слоти Пакту ' + p.spellcasting.pactSlots : ''}</p>` +
+    <p>${unit.actionAvailable ? 'Дія доступна' : 'Дію витрачено'}${p.spellcasting ? ' · Слоти Пакту ' + (p.spellcasting.pactSlots - (unit.slotsUsed ?? 0)) + '/' + p.spellcasting.pactSlots : ''}</p>` +
     section('Здібності та дії', actions) +
     gear +
     section('Наплічник', bag.length ? bag : ['Порожньо']) +
@@ -223,11 +240,15 @@ export const help = `<p>На початку бою кожен кидає 1d20 і
   <p>«Удар з тіні» дозволяє Вбивці ховатися навіть на освітленому гексі. Поверніть Діоніса або Шипа так, щоб Вбивця опинився в одному з трьох передніх секторів без укриття. Після виявлення або першої спроби атаки Вбивцю приховує лише туман війни.</p>
   <p>Натисніть «Завершити хід», щоб передати хід наступному учаснику. Натискання на персонажа відкриває його картку.</p>
   <h3>Шип</h3>
+  <p>«Нюх» коштує одну дію. Шип має 90% шансу виявити кожного прихованого ворога й кожну пастку із запахом у межах 4 гексів навколо себе. Стіни блокують запах. Обидва герої бачать виявлених ворогів до наступного ходу Шипа.</p>
   <p>Підійдіть на сусідній гекс, виберіть «Укус» або «Відволікти» й натисніть на ворога. Якщо ціль вижила, критичний Укус збиває її з ніг на місці. Підведення коштує половину швидкості. Після звичайного влучання 1–33 на d100 відкидає ціль до двох гексів. Відволікання повертає ворога до Шипа й змушує переслідувати його на наступному ході.</p>
   <h3>Удар кинджалом</h3>
   <p>Виберіть видимого ворога на сусідньому гексі. Діоніс кидає 1d20 + 4 на влучання й завдає 1d4 + 1 колючої шкоди. Критичне влучання дає 2d4 + 1, удар зі спини додає 2 шкоди. Перший кидок витрачає основну дію. Реакція й бонусна дія залишаються доступними, якщо їх ще не витрачено.</p>
   <h3>Атака при нагоді</h3>
   <p>Вихід із зони сусідніх гексів провокує удар перед кроком. Кожен учасник має одну реакцію до початку власного ходу. «Відхід» витрачає дію й захищає до кінця ходу. Шип реагує Укусом, Діоніс — спорядженим кинджалом. Кидки героїв виконуєте ви.</p>
+  <h3>Ріст Шипів</h3>
+  <p>Виберіть центр зеленої зони та підтвердьте дію. Закляття витрачає один слот Пакту. Радіус — два гекси. Вхід коштує ворогові подвійного руху. За кожен крок у шипах, на вході або на виході ворог отримує 2d4 шкоди, навіть під час поштовху. Союзники проходять вільно.</p>
+  <p>Зона тримається до початку другого наступного ходу Діоніса. Після отримання шкоди він робить ряткидок Статури. Провал знімає шипи. Нове застосування замінює попередню зону.</p>
   <h3>Туманний Крок</h3>
   <p>Якщо на вибраному гексі ховається Вбивця, Діоніс займає його місце. Вбивця зміщується на вільний гекс і стає видимим.</p>
   <p>Раз за бій Діоніс може бонусною дією телепортуватися на видимий вільний гекс у межах 6 гексів. Виберіть підсвічений гекс і підтвердьте повторним натисканням. Рух, слот Пакту й основна дія зберігаються. Вихід не провокує удару, але поява на гексі під прицілом може викликати постріл.</p>

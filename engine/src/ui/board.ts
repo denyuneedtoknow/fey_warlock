@@ -10,6 +10,7 @@ import { boardWidth as W, boardHeight as H, center, paintTerrain, vertices } fro
 
 const resolution = 2
 
+export type HexSpell = false | 'mistyStep' | 'growth'
 export type AimMode = false | 'blast' | 'dagger' | 'bite' | 'distract'
 
 function aimedTargets(view: View, mode: AimMode) {
@@ -40,7 +41,7 @@ export class Alley extends Scene {
   private eventsToShow = new BoardEvents()
   private effects?: CombatEffects
   private aiming: AimMode = false
-  private stepping = false
+  private hexSpell: HexSpell = false
   private target?: Hex
   private positions: Map<Hex, ReturnType<typeof center>>
 
@@ -118,7 +119,7 @@ export class Alley extends Scene {
       },
       (enemies) => this.showEnemies(enemies),
     )
-    this.draw(this.view, this.deferred, this.aiming, this.stepping)
+    this.draw(this.view, this.deferred, this.aiming, this.hexSpell)
     this.trace(this.target)
   }
 
@@ -176,14 +177,20 @@ export class Alley extends Scene {
     return token.setScale(resolution)
   }
 
-  draw(view: View, deferred = false, aiming: AimMode = false, stepping = false) {
-    this.stepping = stepping
+  draw(view: View, deferred = false, aiming: AimMode = false, hexSpell: HexSpell = false) {
+    this.hexSpell = hexSpell
     this.deferred = deferred
     this.aiming = aiming
     this.view = view
     if (!this.overlay) return
     const bg = this.overlay.clear()
-    if (stepping && view.mistyStep) {
+    if (hexSpell === 'growth' && view.growth) {
+      for (const hex of view.growth.targets.keys()) {
+        const { x, y } = this.positions.get(hex)!
+        bg.fillStyle(0x83bd5c, 0.16).fillPoints(vertices(x, y, 38), true)
+        bg.lineStyle(1.5, 0xb5e789, 0.7).strokePoints(vertices(x, y, 37), true)
+      }
+    } else if (hexSpell === 'mistyStep' && view.mistyStep) {
       for (const hex of view.mistyStep.targets) {
         const { x, y } = this.positions.get(hex)!
         bg.fillStyle(0x7067e3, 0.32).fillPoints(vertices(x, y, 39), true)
@@ -205,6 +212,19 @@ export class Alley extends Scene {
         bg.lineStyle(1.3, 0x68ba9f, 0.55).strokePoints(vertices(x, y, 39), true)
         bg.fillStyle(0x86c6ad, 0.8).fillCircle(x, y, 2)
       }
+    }
+    for (const hex of view.spikes?.hexes ?? []) {
+      const { x, y } = this.positions.get(hex)!
+      bg.fillStyle(0x4c681b, 0.48).fillPoints(vertices(x, y, 39), true)
+      bg.lineStyle(2, 0xc5d869, 0.94).strokePoints(vertices(x, y, 37), true)
+      for (const dx of [-10, 0, 10]) {
+        const h = dx ? 9 : 14
+        bg.fillStyle(0xe1ec89).fillTriangle(x + dx - 4, y + 28, x + dx, y + 28 - h, x + dx + 4, y + 28)
+      }
+    }
+    for (const hex of view.foundTraps) {
+      const { x, y } = this.positions.get(hex)!
+      bg.lineStyle(2, 0xffb456, 1).strokeTriangle(x, y - 35, x - 8, y - 21, x + 8, y - 21)
     }
     if (this.displayed === view) return this.drawSights()
     const reset = this.displayed?.attemptId !== view.attemptId
@@ -250,7 +270,7 @@ export class Alley extends Scene {
         }
       }
       if (this.view !== view)
-        this.draw(this.view, this.deferred, this.aiming, this.stepping)
+        this.draw(this.view, this.deferred, this.aiming, this.hexSpell)
     })
     this.drawFog()
     this.drawSights()
@@ -339,7 +359,18 @@ export class Alley extends Scene {
     this.steps.setVisible(false)
     if (!hex) return
     const end = this.positions.get(hex)!
-    if (this.stepping) {
+    if (this.hexSpell === 'growth') {
+      const area = this.view.growth?.targets.get(hex)
+      for (const cell of area ?? []) {
+        const { x, y } = this.positions.get(cell)!
+        g.fillStyle(0xb0d344, 0.4).fillPoints(vertices(x, y, 38), true)
+        g.lineStyle(2, 0xe1f692).strokePoints(vertices(x, y, 37), true)
+      }
+      g.lineStyle(3, area ? 0xffda84 : 0x94a6a9).strokePoints(vertices(end.x, end.y, 35), true)
+      if (area) g.strokeCircle(end.x, end.y, 15)
+      return
+    }
+    if (this.hexSpell) {
       const valid = this.view.mistyStep?.targets.has(hex)
       g.lineStyle(2.5, valid ? 0xffda84 : 0x94a6a9).strokePoints(vertices(end.x, end.y, 38), true)
       if (valid) g.lineStyle(2, 0xffda84).strokeCircle(end.x, end.y, 15)

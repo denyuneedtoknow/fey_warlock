@@ -1,7 +1,9 @@
 import { onField } from '../../contracts'
 import type { Battle, BlastChoice, Cast, RollSpec, Shot } from '../../contracts'
 import { distance, facingToward, pushPlan, visible } from '../board/hex'
-import { pushThrough, revealEnemies, seenByHeroes } from '../board/sight'
+import type { RollDie } from '../../contracts'
+import { pushThrough } from '../combat/hazards'
+import { revealEnemies, seenByHeroes } from '../board/sight'
 import { attackDice, attackResult, resolveRoll, validFaces } from '../combat/dice'
 
 export function blastInfo(state: Battle) {
@@ -119,7 +121,7 @@ function finishBeam(state: Battle, cast: Cast): Battle {
   return next.cast.beam <= info.spell.beams && info.shots.size ? next : { ...state, cast: undefined }
 }
 
-export function applyBlast(state: Battle, choice: BlastChoice): Battle {
+export function applyBlast(state: Battle, choice: BlastChoice, die?: RollDie): Battle {
   if (choice.step === 'skip') return { ...state, cast: undefined }
   const info = blastInfo(state)!
   const actor = state.units[state.activeId!]
@@ -180,7 +182,7 @@ export function applyBlast(state: Battle, choice: BlastChoice): Battle {
       const pushed = { ...target }
       next.units = { ...state.units, [shot.targetId]: pushed }
       const actual = pushPlan(next, pushed, state.content.cells[actor.hex], shot.push.length).push
-      pushThrough(next, pushed, actual)
+      pushThrough(next, pushed, actual, die)
     }
     return finishBeam(next, { ...cast, pushesLeft: cast.pushesLeft - 1 })
   }

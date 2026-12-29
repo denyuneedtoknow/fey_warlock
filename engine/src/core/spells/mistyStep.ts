@@ -15,6 +15,7 @@ export function mistyStepInfo(state: Battle) {
   const gear = Object.values(profile.inventory.equipped)
   let blocked: string | undefined
   if (state.cast || state.melee || state.retreatCheck) blocked = 'Спершу завершіть поточну дію.'
+  else if (actor.grewSpikes) blocked = 'Цього ходу вже застосовано Ріст Шипів.'
   else if (remaining <= 0) blocked = 'Туманний Крок уже використано в цьому бою.'
   else if (!actor.bonusActionAvailable) blocked = 'Бонусну дію витрачено.'
   else if (seal && !gear.includes(seal)) blocked = 'Потрібна Печатка Пакту.'

@@ -1,6 +1,6 @@
 import { onField,type Battle,type Hex,type Unit } from '../../contracts'
 import { direction, neighbors } from '../board/hex'
-import { canSee, destinations } from '../board/navigation'
+import { canSee, destinations, pathCost } from '../board/navigation'
 import { heroes, type Approach } from './targets'
 
 export function fleeing(state: Battle, actor: Unit) {
@@ -21,7 +21,7 @@ export function escapePath(state: Battle, actor: Unit) {
 }
 
 export function assassinRoute(state: Battle, actor: Unit): Approach | undefined {
-  const {cells,hexSizeFt} = state.content
+  const {cells} = state.content
   for (const target of heroes(state,actor)) {
     const targetId = target.instanceId
     if (!canSee(state,actor.hex,target.hex)) {
@@ -38,12 +38,11 @@ export function assassinRoute(state: Battle, actor: Unit): Approach | undefined 
     // найближчого гекса, з якого можна вдарити цю саму ціль.
     let nearest: Approach | undefined
     for (const {hex,path} of destinations(state,actor)) {
-      const affordable = path.length * hexSizeFt <= actor.movementFt
-      if (!affordable && nearest) break
+      if (nearest && path.length * state.content.hexSizeFt > actor.movementFt) break
       const axis = direction(cells[hex],cells[target.hex])
       if (axis === -1) continue
       nearest ??= {targetId,path}
-      if (!affordable) break
+      if (pathCost(state, actor, path) > actor.movementFt) continue
       if (axis === target.facing) return {targetId,path}
     }
     if (nearest) return nearest

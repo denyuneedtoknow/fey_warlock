@@ -635,3 +635,66 @@ test('Діоніс окремо вибирає кинджал і Постріл,
     root.remove()
   }
 })
+
+test('невдалий Нюх не видає пастку в журналі та витрачає дію', () => {
+  const root = document.createElement('div')
+  document.body.append(root)
+  const random = vi.spyOn(Math, 'random').mockReturnValue(0.45)
+  const content = loadContent()
+  content.traps = [{ hex: 'D6', hasScent: true }]
+  const unmount = mountFight(root, content)
+  try {
+    const scent = root.querySelector<HTMLButtonElement>('#scent')!
+    expect(scent.hidden).toBe(false)
+    random.mockReturnValue(0.9)
+    scent.click()
+    expect(scent.disabled).toBe(true)
+    expect(root.textContent).toContain('Нюх Шипа · Нічого не виявлено')
+    expect(root.textContent).not.toContain('Пастка · D6')
+    expect(root.querySelector<HTMLButtonElement>('#disengage')!.disabled).toBe(true)
+  } finally {
+    random.mockRestore()
+    unmount()
+    root.remove()
+  }
+})
+
+test('Ріст Шипів показує межі, скасовується без витрат і створює зону лише після підтвердження', () => {
+  const root = document.createElement('div')
+  document.body.append(root)
+  const random = vi.spyOn(Math, 'random').mockReturnValue(0.45).mockReturnValueOnce(0.99)
+  const unmount = mountFight(root, loadContent())
+  const button = (id: string) => root.querySelector<HTMLButtonElement>(`[data-click="${id}"]`)!
+  const view = () => board.draw.mock.calls.at(-1)![0] as View
+  try {
+    const slots = () => root.querySelector('#heroes .pact-slots')!
+    expect(root.querySelectorAll('#heroes .pact-slots')).toHaveLength(1)
+    expect(slots().textContent).toContain('2/2')
+    expect(slots().querySelectorAll('.filled')).toHaveLength(2)
+    const area = view().growth!.targets.get('D5')!
+    button('growth').click()
+    board.pick('D5')
+    expect(root.querySelector('#prompt')?.textContent).toContain('Гексів у зоні: ' + area.length)
+    board.rightClick('D5')
+    expect(view().spikes).toBeUndefined()
+    expect(view().growth?.slots).toBe(2)
+    expect(view().active?.actionAvailable).toBe(true)
+    button('growth').click()
+    board.pick('C6')
+    board.pick('D5')
+    button('confirm').click()
+    expect(view().spikes).toMatchObject({ center: 'D5', hexes: area })
+    expect(view().growth?.slots).toBe(1)
+    expect(slots().textContent).toContain('1/2')
+    expect(slots().querySelectorAll('.filled')).toHaveLength(1)
+    expect(slots().querySelectorAll('.pact-gem')).toHaveLength(2)
+    expect(view().active?.actionAvailable).toBe(false)
+    expect(button('growth').disabled).toBe(true)
+    expect(button('mistyStep').disabled).toBe(true)
+    expect(root.querySelector('#zone')?.textContent).toContain('Концентрація')
+  } finally {
+    unmount()
+    random.mockRestore()
+    root.remove()
+  }
+})

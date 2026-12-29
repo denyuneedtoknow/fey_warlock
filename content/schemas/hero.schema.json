@@ -69,6 +69,21 @@
       "minProperties": 1,
       "propertyNames": { "$ref": "#/$defs/id" },
       "properties": {
+        "spike_growth": {
+          "type": "object",
+          "$ref": "#/$defs/action",
+          "required": ["slotCost", "concentration", "enemyPhases", "radiusHexes", "damage", "damageType", "damagePerFt", "enemyMoveCostMultiplier", "affectsAllies"],
+          "properties": {
+            "kind": { "const": "spell" },
+            "cost": { "const": "action" },
+            "slotCost": { "const": 1 },
+            "concentration": { "const": true },
+            "damage": { "const": "2d4" },
+            "damageType": { "const": "piercing" },
+            "damagePerFt": { "const": 5 },
+            "affectsAllies": { "const": false }
+          }
+        },
         "misty_step": {
           "type": "object",
           "$ref": "#/$defs/action",

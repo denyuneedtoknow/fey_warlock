@@ -1,4 +1,4 @@
-import { onField, type Battle, type Hex, type Unit } from '../../contracts'
+import { onField, type Battle, type Hex, type Profile, type Unit } from '../../contracts'
 
 export type Approach = { targetId: string; path: Hex[] }
 
@@ -9,5 +9,13 @@ export function heroes(state: Battle, actor: Unit) {
   return alive.sort(
     (a, b) =>
       Number(b.instanceId === actor.preferredTargetId) - Number(a.instanceId === actor.preferredTargetId),
+  )
+}
+
+export function rangedWeapon(profile: Profile) {
+  return profile.attacks?.find(
+    (weapon) =>
+      weapon.kind === 'ranged' &&
+      (!weapon.requiresItem || Object.values(profile.inventory.equipped).includes(weapon.requiresItem)),
   )
 }

@@ -11,7 +11,9 @@ import {
 } from '../../contracts'
 import { direction, distance, facingToward, neighbors, pushPlan } from '../board/hex'
 import { canSee } from '../board/navigation'
-import { pushThrough, recordEvent, relocate, revealEnemies, seenByHeroes, visibleEnemyIds } from '../board/sight'
+import { checkConcentration, pushThrough, triggerRage } from './hazards'
+import type { RollDie } from '../../contracts'
+import { recordEvent, relocate, revealEnemies, seenByHeroes, visibleEnemyIds } from '../board/sight'
 import { cancelWatch, rangedWeapon, threatened } from '../enemies/archer'
 import { attackDice, attackResult, resolveRoll } from './dice'
 
@@ -154,28 +156,6 @@ export function beginStrike(state: Battle, strike: Strike) {
   if (after.length > before.length) state.melee.sight = [before, after]
 }
 
-export function triggerRage(state: Battle, target: Unit) {
-  const units = Object.values(state.units)
-  for (const unit of units) {
-    const profile = state.content.profiles[unit.profileId]
-    const rage = profile.rage
-    if (!rage || unit.rageTurns !== undefined || !onField(unit)) continue
-    let fraction: number
-    if (rage.trigger === 'allies_dead') {
-      if (target.hp || unit.side !== target.side) continue
-      const allies = units.filter((other) => other !== unit && other.side === unit.side)
-      if (!allies.length) continue
-      fraction = allies.filter((other) => !other.hp).length / allies.length
-    } else {
-      if (unit !== target) continue
-      fraction = (profile.maxHp - unit.hp) / profile.maxHp
-    }
-    if (rage.comparison === 'gte' ? fraction < rage.threshold : fraction <= rage.threshold) continue
-    unit.rageTurns = rage.enemyPhases
-    recordEvent(state, { kind: 'rage', actorId: unit.instanceId, round: state.round })
-  }
-}
-
 function rescue(state: Battle, target: Unit) {
   const { cells, profiles } = state.content
   const units = Object.values(state.units)
@@ -208,7 +188,7 @@ function rescue(state: Battle, target: Unit) {
   }
 }
 
-export function resolveStrike(state: Battle, faces: number[]) {
+export function resolveStrike(state: Battle, faces: number[], die?: RollDie) {
   const melee = state.melee!
   const { step, strike, spec } = melee
   const { damage, targetId } = strike
@@ -247,8 +227,8 @@ export function resolveStrike(state: Battle, faces: number[]) {
       }
     }
   }
-  state.events.push({
-    kind: 'strike',
+  const event = {
+    kind: 'strike' as const,
     melee,
     roll: state.lastRoll,
     hp: target.hp,
@@ -256,9 +236,14 @@ export function resolveStrike(state: Battle, faces: number[]) {
     knockedDown,
     visible,
     targetVisible,
-    sight: before && [before, visibleEnemyIds(state)],
-  })
-  if (pushPath.length) pushThrough(state, target, pushPath)
+    sight: before && [before, visibleEnemyIds(state)] as [string[], string[]],
+  }
+  state.events.push(event)
+  if (step === 'damage') checkConcentration(state, target, roll.total, die)
+  if (pushPath.length) {
+    pushThrough(state, target, pushPath, die)
+    event.pushedTo = target.hex
+  }
   if (strike.sneak === 1 && !state.melee && onField(target)) {
     const second = strikeInfo(state, strike.attackerId, targetId, false, {
       followUp: step === 'attack' ? 'miss' : 'hit',

@@ -4,6 +4,8 @@ import { canSee } from './navigation'
 
 export function seenByHeroes(state: Battle, enemy: Unit) {
   if (enemy.side !== 'enemies' || !onField(enemy)) return false
+  if (Object.values(state.units).some(hero => hero.scentedEnemies?.includes(enemy.instanceId))) return true
+  if (enemy.invisible) return false
   const { cells, profiles } = state.content
   const concealed = !enemy.revealed && profiles[enemy.profileId].features?.shadow_strike
   return Object.values(state.units).some((hero) => {
@@ -32,13 +34,6 @@ export function recordEvent(state: Battle, event: CombatEvent & { actorId: strin
   const actor = state.units[event.actorId]
   if (actor.side === 'enemies' && !seenByHeroes(state, actor)) event.visible = false
   state.events.push(event)
-}
-
-export function pushThrough(state: Battle, mover: Unit, path: Hex[]) {
-  if (!path.length) return
-  const sight = [visibleEnemyIds(state)]
-  recordEvent(state, { kind: 'move', actorId: mover.instanceId, from: mover.hex, path, forced: true, sight })
-  for (const hex of path) sight.push(relocate(state, mover, hex))
 }
 
 // Видимість змінюється і коли рухається герой, і коли зміщується сам спостерігач.

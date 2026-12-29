@@ -38,6 +38,12 @@
       "pushChance": 0.33,
       "knockdownOnCritical": true
     },
+    "scent": {
+      "name": "Нюх",
+      "kind": "skill",
+      "cost": "action",
+      "rangeFt": 20
+    },
     "distract": {
       "name": "Відволікти",
       "targetActivations": 1,

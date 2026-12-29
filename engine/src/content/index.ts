@@ -31,6 +31,7 @@ export type Placement = Omit<Spawn, 'side'>
 export type Encounter = Omit<typeof street_ambush, '$schema' | 'enemies' | 'map'> & {
   $schema?: string
   map: LayeredMap
+  traps?: Content['traps']
   enemies: Placement[]
 }
 
@@ -208,6 +209,13 @@ function checkSpawns(
       spawns.push({ ...spawn, side })
     })
   }
+  const trapHexes = new Set<string>()
+  encounter.traps?.forEach(({ hex }, i) => {
+    const path = 'traps[' + i + '].hex'
+    ground(hex, path)
+    if (trapHexes.has(hex)) fail(path, 'occupied', 'на гексі вже є пастка')
+    trapHexes.add(hex)
+  })
   addSide('heroes')
   addSide('enemies')
 
@@ -294,6 +302,7 @@ function assemble(file: string, encounter: Encounter, data: typeof sources): Con
     cells,
     profiles,
     spawns,
+    traps: encounter.traps,
     items: catalog.items,
   }
 }

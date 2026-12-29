@@ -1,5 +1,7 @@
 import type { Content, Hex, Command, Battle, BlastChoice, Die, RollSpec } from '../contracts'
 import { enemyPortraits } from '../content/portraitIds'
+import { growthInfo } from '../core/spells/growth'
+import { scentTargets } from '../core/board/scent'
 import { seenByHeroes } from '../core/board/sight'
 import {
   apply,
@@ -31,6 +33,9 @@ export function view(state: Battle) {
   const active = participants.find((unit) => unit.instanceId === activeId)
   return {
     attemptId: state.attemptId,
+    growth: growthInfo(state),
+    spikes: state.spikes,
+    foundTraps: state.foundTraps ?? [],
     dagger: active && daggerAction(active.profile),
     blast: blastInfo(state),
     mistyStep: mistyStepInfo(state),
@@ -93,6 +98,7 @@ export function session(
         state.retreatCheck
           ? { ...stamp(state), type: 'retreatRoll', actorId, face: rollDie(20) }
           : { ...stamp(state), type: 'meleeRoll', actorId, faces: draw(state.melee!.spec) },
+        rollDie,
       )
       if (!result.ok) throw new Error(result.reason)
       state = result.state
@@ -106,7 +112,7 @@ export function session(
   let planned: Extract<Command, { type: 'move' | 'mistyStep' }> | undefined
 
   function dispatch(command: Command) {
-    const result = apply(battle, command)
+    const result = apply(battle, command, rollDie)
     if (!result.ok) return result.reason
     battle = autoRoll(result.state)
     current = view(battle)
@@ -241,6 +247,16 @@ export function session(
     bite: (targetId: string) => meleeAttack('bite', targetId),
     dagger: (targetId: string) => meleeAttack('dagger', targetId),
     meleeRoll,
+    growth(target: Hex) {
+      if (!battle.activeId || planned) return 'Спершу завершіть вибір руху.'
+      return dispatch({ ...stamp(battle), type: 'growth', actorId: battle.activeId, target })
+    },
+    scent() {
+      if (!battle.activeId) return 'Немає активного героя.'
+      const actorId = battle.activeId
+      const faces = scentTargets(battle, battle.units[actorId]).map(() => rollDie(100))
+      return dispatch({ ...stamp(battle), type: 'scent', actorId, faces })
+    },
     distract,
     disengage,
     threats,

@@ -1,10 +1,13 @@
-import { onField, type Battle, type Command, type Preview, type Result } from '../../contracts'
+import { grow, growthInfo } from '../spells/growth'
+import { triggerRage } from '../combat/hazards'
+import { onField, type RollDie, type Battle, type Command, type Preview, type Result } from '../../contracts'
+import { scentTargets, sniff } from '../board/scent'
 import { previewMove } from '../board/heroMovement'
 import { direction, facingToward } from '../board/hex'
 import { affordablePath } from '../board/navigation'
 import { recordEvent, revealEnemies } from '../board/sight'
 import { resolveRoll, validFaces } from '../combat/dice'
-import { beginStrike, meleeTargets, resolveStrike, triggerRage } from '../combat/melee'
+import { beginStrike, meleeTargets, resolveStrike } from '../combat/melee'
 import { cancelWatch } from '../enemies/archer'
 import { applyBlast, blastError } from '../spells/blast'
 import { applyMistyStep, mistyStepInfo } from '../spells/mistyStep'
@@ -45,6 +48,12 @@ export function preview(state: Battle, command: Command): Preview {
     return reason ? { ok: false, reason } : { ok: true, path: [], costFt: 0 }
   }
   if (state.cast) return { ok: false, reason: 'Завершіть Потойбічний Постріл.' }
+  if (command.type === 'growth') {
+    const info = growthInfo(state)
+    if (!info?.targets.has(command.target))
+      return { ok: false, reason: info?.blocked ?? 'Оберіть видимий гекс для Росту Шипів.' }
+    return { ok: true, path: [], costFt: 0 }
+  }
   if (command.type === 'mistyStep') {
     const step = mistyStepInfo(state)
     if (!step || step.blocked)
@@ -63,6 +72,14 @@ export function preview(state: Battle, command: Command): Preview {
       return { ok: false, reason: 'Виберіть видимого сусіднього ворога для цієї дії.' }
     return { ok: true, path: [], costFt: 0 }
   }
+  if (command.type === 'scent') {
+    if (!actor.actionAvailable || !onField(actor) || !state.content.profiles[actor.profileId].actions?.scent)
+      return { ok: false, reason: 'Нюх недоступний.' }
+    if (command.faces.length !== scentTargets(state, actor).length ||
+        !command.faces.every(face => Number.isInteger(face) && face >= 1 && face <= 100))
+      return { ok: false, reason: 'Недопустима перевірка нюху.' }
+    return { ok: true, path: [], costFt: 0 }
+  }
   if (command.type === 'disengage') {
     return actor.actionAvailable
       ? { ok: true, path: [], costFt: 0 }
@@ -78,7 +95,7 @@ export function preview(state: Battle, command: Command): Preview {
   return previewMove(state, actor, command.path)
 }
 
-export function apply(state: Battle, command: Command): Result {
+export function apply(state: Battle, command: Command, rollDie?: RollDie): Result {
   const plan = preview(state, command)
   if (!plan.ok) return { ok: false, state, reason: plan.reason }
 
@@ -97,17 +114,20 @@ export function apply(state: Battle, command: Command): Result {
   switch (command.type) {
     case 'blast': {
       if (command.choice.step === 'attack') cancelWatch(next, next.units[command.choice.targetId])
-      const result = applyBlast(next, command.choice)
+      const result = applyBlast(next, command.choice, rollDie)
       if (command.choice.step === 'damage')
         triggerRage(result, result.units[state.cast!.pending!.shot.targetId])
       return { ok: true, state: result }
     }
     case 'endTurn':
       actor.disengaged = false
-      return { ok: true, state: settle(advance(next)) }
+      return { ok: true, state: settle(advance(next), rollDie) }
     case 'face':
       actor.facing = facingToward(cells[actor.hex], cells[command.target])
       revealEnemies(next)
+      break
+    case 'growth':
+      grow(next, actor, command.target)
       break
     case 'mistyStep': {
       const from = actor.hex
@@ -125,6 +145,9 @@ export function apply(state: Battle, command: Command): Result {
         return { ok: false, state, reason: 'Шлях перекрито. Перевірте напрямок погляду.' }
       break
     }
+    case 'scent':
+      sniff(next, actor, command.faces)
+      break
     case 'disengage':
       actor.disengaged = true
       actor.actionAvailable = false
@@ -142,7 +165,7 @@ export function apply(state: Battle, command: Command): Result {
     case 'bite':
     case 'dagger':
       beginStrike(next, meleeTargets(next, command.type).get(command.targetId)!)
-      resolveStrike(next, command.faces)
+      resolveStrike(next, command.faces, rollDie)
       break
     case 'retreatRoll': {
       const roll = resolveRoll({ die: 20, count: 1, mode: 'normal', bonuses: [] }, [command.face])
@@ -154,12 +177,12 @@ export function apply(state: Battle, command: Command): Result {
     }
     case 'meleeRoll': {
       const { strike } = state.melee!
-      resolveStrike(next, command.faces)
+      resolveStrike(next, command.faces, rollDie)
       // У засідці кілька стрільців можуть прикривати один прохід.
       if (!next.melee && strike.reaction && strike.ranged && next.activeId === strike.targetId)
         triggerWatch(next, next.units[strike.targetId])
       break
     }
   }
-  return { ok: true, state: settle(next) }
+  return { ok: true, state: settle(next, rollDie) }
 }

@@ -560,6 +560,33 @@ img.pixel {
   white-space: nowrap;
   flex-wrap: wrap;
 }
+.pact-slots {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+  color: #d6c0ff;
+  font: 600 12px/1.25 'IBM Plex Sans', sans-serif;
+}
+.pact-count,
+.pact-count > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 600 11px var(--mono);
+}
+.pact-gem {
+  width: 9px;
+  height: 9px;
+  transform: rotate(45deg);
+  border: 1px solid #aa95c9;
+  background: #171320;
+}
+.pact-gem.filled {
+  border-color: #eedaff;
+  background: linear-gradient(135deg, #f5e4ff, #ad74fa 65%, #673cab);
+  box-shadow: 0 0 5px #bb89ff80;
+}
 .hp .icon {
   width: 12px;
   height: 12px;
@@ -1273,3 +1300,17 @@ dialog button[data-click="editor"], .initiative-content > a {
 
 .actions:has([data-click="randomBattle"]) { flex-wrap: wrap }
 .actions [data-click="randomBattle"] { color: var(--gold) }
+
+#zone {
+  font-size: 14px;
+  margin-bottom: 6px;
+  color: #d7e896;
+}
+#abilities #growth {
+  color: #e1f3b0;
+  background: #293b22;
+  border-color: #869e54;
+}
+#abilities #growth:not(:disabled):hover {
+  background: #41572c;
+}

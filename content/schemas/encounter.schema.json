@@ -11,6 +11,18 @@
     "name": { "type": "string", "minLength": 1 },
     "status": { "enum": ["draft", "approved"] },
     "map": { "type": "object" },
+    "traps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["hex", "hasScent"],
+        "properties": {
+          "hex": { "$ref": "#/$defs/hex" },
+          "hasScent": { "type": "boolean" }
+        }
+      }
+    },
     "heroes": {
       "type": "array",
       "minItems": 1,
@@ -31,6 +43,7 @@
           "profileId": { "$ref": "#/$defs/id" },
           "hex": { "$ref": "#/$defs/hex" },
           "facing": { "$ref": "#/$defs/spawn/properties/facing" },
+          "invisible": { "type": "boolean" },
           "portraitId": {
             "description": "Необов’язковий вибір конкретного портрета з пулу архетипу. Без поля гру визначає випадково.",
             "$ref": "#/$defs/id"

@@ -1,16 +1,10 @@
 import { recordEvent } from '../board/sight'
-import { onField, type Battle, type Hex, type Profile, type Unit } from '../../contracts'
+import { onField, type Battle, type Hex, type Unit } from '../../contracts'
 import { distance, facingToward } from '../board/hex'
-import { canSee, destinations } from '../board/navigation'
-import { heroes, type Approach } from './targets'
+import { canSee, destinations, pathCost } from '../board/navigation'
+import { heroes, rangedWeapon, type Approach } from './targets'
 
-export function rangedWeapon(profile: Profile) {
-  return profile.attacks?.find(
-    (weapon) =>
-      weapon.kind === 'ranged' &&
-      (!weapon.requiresItem || Object.values(profile.inventory.equipped).includes(weapon.requiresItem)),
-  )
-}
+export { rangedWeapon }
 
 export function threatened(state: Battle, actor: Unit, hex = actor.hex) {
   const { cells } = state.content
@@ -114,7 +108,7 @@ export function archerRoute(state: Battle, actor: Unit): Approach | undefined {
       if (hex === known[0].hex) return { targetId: known[0].targetId, path }
       continue
     }
-    if (path.length * state.content.hexSizeFt > actor.movementFt) break
+    if (pathCost(state, actor, path) > actor.movementFt) break
     const target = visible.find((t) => inRange(state, actor, hex, t.hex))
     if (target) return { targetId: target.targetId, path }
   }

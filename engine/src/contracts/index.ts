@@ -49,8 +49,19 @@ export interface Profile {
   proficientSaves?: string[]
   actions?: Record<string, { name: string }> & {
     eldritch_blast?: BlastAction
+    spike_growth?: {
+      name: string
+      rangeFt: number
+      radiusHexes: number
+      slotCost: number
+      enemyPhases: number
+      enemyMoveCostMultiplier: number
+      damage: string
+      requiresItem?: string
+    }
     misty_step?: { name: string; rangeFt: number; usesPerEncounter: number; requiresItem?: string }
     bite?: Weapon & { name: string; pushChance: number; pushHexes: number; knockdownOnCritical?: boolean }
+    scent?: { name: string; rangeFt: number; requiresItem?: string }
     distract?: { name: string; rangeFt: number; requiresItem?: string }
   }
   itemActions?: Record<string, { name: string }> & {
@@ -95,6 +106,7 @@ export type EnemyOrder =
   | { turn: number; action: 'move' | 'watch'; hex: Hex }
 
 export interface Spawn {
+  invisible?: boolean
   orders?: EnemyOrder[]
   portraitId?: string
   preferredTargetId?: string
@@ -122,15 +134,19 @@ export interface Content {
       spellAttackBonus?: number
     }
   >
+  traps?: { hex: Hex; hasScent: boolean }[]
   spawns: Spawn[]
 }
 export interface Unit extends Spawn {
   // Чи бачив цього ворога хоча б один герой у поточній сутичці.
   revealed?: boolean
+  scentedEnemies?: string[]
   hp: number
   movementFt: number
   actionAvailable: boolean
   bonusActionAvailable: boolean
+  slotsUsed?: number
+  grewSpikes?: boolean
   mistyStepsUsed?: number
   reactionAvailable: boolean
   disengaged?: boolean
@@ -230,7 +246,10 @@ export interface Melee extends SightChange {
   spec: RollSpec
 }
 type SightChange = { sight?: [string[], string[]] }
+export type RollDie = (sides: Die) => number
 type CombatAction =
+  | { kind: 'thorns'; actorId: string; roll: Roll; hex: Hex }
+  | { kind: 'concentration'; actorId: string; roll: Roll; dc: number; success: boolean }
   | (Attack & { kind: 'blast'; damage: number })
   | (SightChange & {
       kind: 'mistyStep'
@@ -241,6 +260,7 @@ type CombatAction =
     })
   | {
       kind: 'move'
+      costFt?: number
       actorId: string
       from: Hex
       path: Hex[]
@@ -277,6 +297,8 @@ export type CombatEvent = CombatAction & {
   visible?: boolean
 }
 export interface Battle extends Stamp {
+  spikes?: { center: Hex; hexes: Hex[]; casterId: string; expires: number }
+  foundTraps?: Hex[]
   events: CombatEvent[]
   melee?: Melee
   travel?: Hex[]
@@ -298,6 +320,8 @@ export type Command = Stamp &
   (
     | { type: 'bite'; actorId: string; targetId: string; faces: number[] }
     | { type: 'dagger'; actorId: string; targetId: string; faces: number[] }
+    | { type: 'growth'; actorId: string; target: Hex }
+    | { type: 'scent'; actorId: string; faces: number[] }
     | { type: 'distract'; actorId: string; targetId: string }
     | { type: 'disengage'; actorId: string }
     | { type: 'retreatRoll'; actorId: string; face: number }
