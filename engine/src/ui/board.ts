@@ -4,6 +4,7 @@ import type { Participant, View } from '../app'
 import type { Hex } from '../contracts'
 import { archetypeBadges } from './archetypeBadges'
 import { BoardEvents, CombatEffects, healthBar } from './effects'
+import { foggedHexes } from './fog'
 import { paintedPortraits } from './portraits'
 import { boardWidth as W, boardHeight as H, center, paintTerrain, vertices } from './terrain'
 
@@ -18,6 +19,8 @@ type InputHandlers = {
 
 export class Alley extends Scene {
   private overlay?: GameObjects.Graphics
+  private fog?: GameObjects.Graphics
+  private fogKey = ''
   private sights?: GameObjects.Graphics
   private track?: GameObjects.Graphics
   private steps?: GameObjects.Text
@@ -77,6 +80,7 @@ export class Alley extends Scene {
     paintTerrain(terrain.context, this.view.cells)
     terrain.refresh()
     this.add.image(0, 0, 'street').setOrigin(0)
+    this.fog = this.add.graphics().setScale(resolution)
     this.overlay = this.add.graphics().setScale(resolution)
     this.sights = this.add.graphics().setScale(resolution)
     this.track = this.add.graphics().setScale(resolution)
@@ -243,7 +247,36 @@ export class Alley extends Scene {
       if (this.view !== view)
         this.draw(this.view, this.deferred, this.aiming, this.distracting, this.stepping)
     })
+    this.drawFog()
     this.drawSights()
+  }
+
+  private drawFog() {
+    if (!this.fog || !this.displayed) return
+    const positions = new Map<string, Hex>()
+    for (const unit of this.displayed.participants) {
+      if (unit.side !== 'heroes' || !onField(unit)) continue
+      const token = this.tokens.get(unit.instanceId)
+      if (!token || !Number.isFinite(token.x) || !Number.isFinite(token.y)) continue
+      let nearest = unit.hex
+      let best = Infinity
+      for (const [hex, point] of this.positions) {
+        const d = (point.x * resolution - token.x) ** 2 + (point.y * resolution - token.y) ** 2
+        if (d < best) { best = d; nearest = hex }
+      }
+      positions.set(unit.instanceId, nearest)
+    }
+    const key = this.displayed.attemptId + ':' + this.displayed.participants
+      .filter((unit) => unit.side === 'heroes')
+      .map((unit) => unit.instanceId + ':' + (onField(unit) ? positions.get(unit.instanceId) ?? unit.hex : 'off'))
+      .join('|')
+    if (key === this.fogKey) return
+    this.fogKey = key
+    const g = this.fog.clear().fillStyle(0x071018, 0.58)
+    for (const hex of foggedHexes(this.displayed, positions)) {
+      const { x, y } = this.positions.get(hex)!
+      g.fillPoints(vertices(x, y, 40), true)
+    }
   }
 
   private drawSights() {
@@ -279,7 +312,10 @@ export class Alley extends Scene {
   update(_time: number, delta: number) {
     const animating = this.effects?.busy
     this.effects?.update(delta)
-    if (animating) this.drawSights()
+    if (animating) {
+      this.drawFog()
+      this.drawSights()
+    }
   }
 
   afterEffects(callback: () => void) {
