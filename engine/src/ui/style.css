@@ -1154,6 +1154,14 @@ p + p,
 #abilities #mistyStep:not(:disabled):hover {
   background: #443c72;
 }
+#abilities #dagger {
+  color: #ffe3b2;
+  background: #423324;
+  border-color: #997846;
+}
+#abilities #dagger:not(:disabled):hover {
+  background: #5d462c;
+}
 #abilities #disengage {
   color: #ccdcd4;
   background: #203535;

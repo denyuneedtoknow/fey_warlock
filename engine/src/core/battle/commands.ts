@@ -1,12 +1,13 @@
-import type { Battle, Command, Preview, Result } from '../../contracts'
+import { onField, type Battle, type Command, type Preview, type Result } from '../../contracts'
 import { previewMove } from '../board/heroMovement'
 import { direction, facingToward } from '../board/hex'
-import { recordEvent, relocate, visibleEnemyIds } from '../board/sight'
+import { affordablePath } from '../board/navigation'
+import { recordEvent, revealEnemies } from '../board/sight'
 import { resolveRoll, validFaces } from '../combat/dice'
-import { beginStrike, biteTargets, resolveStrike, triggerRage } from '../combat/melee'
+import { beginStrike, meleeTargets, resolveStrike, triggerRage } from '../combat/melee'
 import { cancelWatch } from '../enemies/archer'
 import { applyBlast, blastError } from '../spells/blast'
-import { mistyStepInfo } from '../spells/mistyStep'
+import { applyMistyStep, mistyStepInfo } from '../spells/mistyStep'
 import { advance } from './initiative'
 import { afterHeroMove, settle, triggerWatch } from './turns'
 
@@ -52,14 +53,14 @@ export function preview(state: Battle, command: Command): Preview {
       return { ok: false, reason: 'Оберіть видимий вільний гекс у межах дальності.' }
     return { ok: true, path: [], costFt: 0 }
   }
-  if (command.type === 'bite' || command.type === 'distract') {
-    const strike = biteTargets(state).get(command.targetId)
+  if (command.type === 'bite' || command.type === 'dagger' || command.type === 'distract') {
+    const strike = meleeTargets(state, command.type === 'dagger' ? 'dagger' : 'bite').get(command.targetId)
     const profile = state.content.profiles[actor.profileId]
     if (
       !strike ||
-      (command.type === 'bite' ? !validFaces(strike.attack, command.faces) : !profile.actions?.distract)
+      (command.type === 'distract' ? !profile.actions?.distract : !validFaces(strike.attack, command.faces))
     )
-      return { ok: false, reason: 'Виберіть сусіднього ворога для дії Шипа.' }
+      return { ok: false, reason: 'Виберіть видимого сусіднього ворога для цієї дії.' }
     return { ok: true, path: [], costFt: 0 }
   }
   if (command.type === 'disengage') {
@@ -106,19 +107,24 @@ export function apply(state: Battle, command: Command): Result {
       return { ok: true, state: settle(advance(next)) }
     case 'face':
       actor.facing = facingToward(cells[actor.hex], cells[command.target])
+      revealEnemies(next)
       break
     case 'mistyStep': {
       const from = actor.hex
-      actor.bonusActionAvailable = false
-      actor.mistyStepsUsed = (actor.mistyStepsUsed ?? 0) + 1
-      const sight: [string[], string[]] = [visibleEnemyIds(next), relocate(next, actor, command.target)]
-      recordEvent(next, { kind: 'mistyStep', actorId, from, to: actor.hex, sight })
+      applyMistyStep(next, actor, command.target)
       afterHeroMove(next, actor, from)
       break
     }
-    case 'move':
-      next.travel = plan.path
+    case 'move': {
+      // Лише після підтвердження враховуємо прихованого ворога. Якщо перед
+      // ним стоїть союзник, зупиняємося на останньому вільному гексі.
+      const enemies = Object.values(next.units).filter((u) => u.side === 'enemies' && onField(u))
+      const blocked = plan.path.findIndex((hex) => enemies.some((u) => u.hex === hex))
+      next.travel = blocked < 0 ? plan.path : affordablePath(next, actor, plan.path.slice(0, blocked))
+      if (!next.travel.length)
+        return { ok: false, state, reason: 'Шлях перекрито. Перевірте напрямок погляду.' }
       break
+    }
     case 'disengage':
       actor.disengaged = true
       actor.actionAvailable = false
@@ -128,12 +134,14 @@ export function apply(state: Battle, command: Command): Result {
       actor.actionAvailable = false
       actor.facing = direction(cells[actor.hex], cells[target.hex])
       target.facing = direction(cells[target.hex], cells[actor.hex])
+      revealEnemies(next)
       target.provokedBy = actorId
       if (target.watch && target.watch.targetId !== actorId) cancelWatch(next, target)
       break
     }
     case 'bite':
-      beginStrike(next, biteTargets(next).get(command.targetId)!)
+    case 'dagger':
+      beginStrike(next, meleeTargets(next, command.type).get(command.targetId)!)
       resolveStrike(next, command.faces)
       break
     case 'retreatRoll': {

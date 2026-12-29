@@ -3,7 +3,8 @@ import { enemyPortraits } from '../content/portraitIds'
 import { seenByHeroes } from '../core/board/sight'
 import {
   apply,
-  biteTargets,
+  daggerAction,
+  meleeTargets,
   blastInfo,
   damageSpec,
   mistyStepInfo,
@@ -27,11 +28,14 @@ export function view(state: Battle) {
     visibleToHeroes: unit.side === 'heroes' || seenByHeroes(state, unit),
     profile: content.profiles[unit.profileId],
   }))
+  const active = participants.find((unit) => unit.instanceId === activeId)
   return {
     attemptId: state.attemptId,
+    dagger: active && daggerAction(active.profile),
     blast: blastInfo(state),
     mistyStep: mistyStepInfo(state),
-    bites: biteTargets(state),
+    bites: meleeTargets(state, 'bite'),
+    daggers: meleeTargets(state, 'dagger'),
     melee: state.melee,
     events: state.events,
     defeat: state.defeat,
@@ -44,7 +48,7 @@ export function view(state: Battle) {
     cells: Object.values(content.cells),
     name: content.name,
     participants,
-    active: participants.find((unit) => unit.instanceId === activeId),
+    active,
     routes: reachable(state),
     step: content.hexSizeFt,
     items: content.items,
@@ -113,12 +117,12 @@ export function session(
     return Array.from({ length: spec.count }, () => rollDie(spec.die))
   }
 
-  function bite(targetId: string) {
-    const strike = current.bites.get(targetId)
+  function meleeAttack(type: 'bite' | 'dagger', targetId: string) {
+    const strike = (type === 'bite' ? current.bites : current.daggers).get(targetId)
     if (!strike || planned) return 'Ціль недоступна.'
     return dispatch({
       ...stamp(battle),
-      type: 'bite',
+      type,
       actorId: strike.attackerId,
       targetId,
       faces: draw(strike.attack),
@@ -234,7 +238,8 @@ export function session(
       return planned?.type === 'mistyStep' ? planned.target : undefined
     },
     attack,
-    bite,
+    bite: (targetId: string) => meleeAttack('bite', targetId),
+    dagger: (targetId: string) => meleeAttack('dagger', targetId),
     meleeRoll,
     distract,
     disengage,

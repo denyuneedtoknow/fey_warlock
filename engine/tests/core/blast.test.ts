@@ -17,14 +17,56 @@ function start(rolls: number[] = [], data = loadContent()) {
   return { game, die, enemy }
 }
 
+function diagonalShot() {
+  const data = loadContent()
+  Object.assign(data.spawns[0], { hex: 'G3', facing: 3 })
+  Object.assign(data.spawns[3], { hex: 'E4', facing: 0 })
+  // Обидва можливі продовження за D4 вільні, як у «Вуличній засідці».
+  Object.assign(data.cells.C4, { object: undefined, blocksMovement: false, blocksSight: false })
+  return data
+}
+
+test('G3 → E4: другий промінь повертає ціль на лінію пострілу через D4 до D5', () => {
+  const { game, enemy } = start([2, 12, 8, 6], diagonalShot())
+  expect(game.attack(fighter)).toBeUndefined()
+  expect(game.view.lastRoll?.hit).toBe('miss')
+  const shot = game.view.blast?.shots.get(fighter)!
+  expect(shot).toMatchObject({ direction: 3, sector: 'front', push: ['D4', 'D5'] })
+  expect(game.attack(fighter)).toBeUndefined()
+  expect(game.damage()).toBeUndefined()
+  expect(game.view.lastRoll?.total).toBe(11)
+  expect(game.push(true)).toBeUndefined()
+  expect(game.view.lastRoll?.save).toMatchObject({ passed: false, dc: 14 })
+  expect(enemy(fighter)).toMatchObject({ hex: 'D5', facing: 0 })
+  expect(game.view.events).toContainEqual(expect.objectContaining({
+    kind: 'move', actorId: fighter, from: 'E4', path: shot.push, forced: true,
+  }))
+})
+
+test('діагональний поштовх не обходить перешкоду на D4 або зайнятий гекс D5', () => {
+  const data = diagonalShot()
+  data.cells.D4.blocksMovement = true
+  const blocked = start([], data).game.view.blast?.shots.get(fighter)
+  expect(blocked).toMatchObject({ push: [], pushBlocked: { kind: 'obstacle', hex: 'D4' } })
+  data.cells.D4.blocksMovement = false
+  data.spawns[1].hex = 'D5'
+  const { game, enemy } = start([12, 8, 6], data)
+  expect(game.view.blast?.shots.get(fighter)?.push).toEqual(['D4'])
+  game.attack(fighter)
+  game.damage()
+  expect(game.push(true)).toBeUndefined()
+  expect(enemy(fighter).hex).toBe('D4')
+})
+
 test('прогноз поштовху може не розкривати невидиму фішку, але фактичний шлях зупиняється перед нею', () => {
   const data = loadContent()
   const state = createBattle(data, [20, 1, 1, 1, 1])
   state.units[fighter].hex = 'J5'
   const target = state.units[thug]
-  expect(pushPlan(state, target, 0, 2, new Set([fighter])).push).toEqual(['J5', 'K5'])
-  expect(pushPlan(state, target, 0, 2).push).toEqual([])
-  expect(pushPlan(state, target, 0, 2).pushBlocked).toEqual({ kind: 'occupied', hex: 'J5' })
+  const from = state.content.cells.B5
+  expect(pushPlan(state, target, from, 2, new Set([fighter])).push).toEqual(['J5', 'K5'])
+  expect(pushPlan(state, target, from, 2).push).toEqual([])
+  expect(pushPlan(state, target, from, 2).pushBlocked).toEqual({ kind: 'occupied', hex: 'J5' })
 })
 
 test('усі кубики, допустимі грані й окремий вибір d20', () => {

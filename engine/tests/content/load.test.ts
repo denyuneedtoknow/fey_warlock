@@ -174,9 +174,15 @@ const invalid: InvalidCase[] = [
     'heroes/dionys.json',
   ],
   [
+    'attack_bonus',
+    'itemActions.dagger_opportunity.toHit',
+    (d) => (d.heroes.dionys.itemActions.dagger_opportunity.toHit = 2),
+    'heroes/dionys.json',
+  ],
+  [
     'unknown_item',
-    'itemActions.staff_strike.requiresItem',
-    (d) => (d.heroes.dionys.itemActions.staff_strike.requiresItem = 'other'),
+    'itemActions.dagger_opportunity.requiresItem',
+    (d) => (d.heroes.dionys.itemActions.dagger_opportunity.requiresItem = 'other'),
     'heroes/dionys.json',
   ],
   [

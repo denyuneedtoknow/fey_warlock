@@ -25,7 +25,7 @@ function battle(faces: number[], data = loadContent()) {
   return { game, fighter, walk }
 }
 
-test('Солоний провулок: після поштовху за вози Вбивця шукає F7 і знову бачить Діоніса з B4', () => {
+test('Солоний провулок: після поштовху на A4 Вбивця втрачає Шипа, але бачить Діоніса', () => {
   const rolls = [
     2,
     8,
@@ -71,9 +71,10 @@ test('Солоний провулок: після поштовху за вози
   expect(game.push(true)).toBeUndefined()
   expect(before.hex).toBe('C5')
   expect(before.lastSeen).toBeUndefined()
-  expect(fighter()).toMatchObject({ hex: 'B3', hp: 6, lastSeen: { [hero]: 'F7', [dog]: 'H5' } })
+  expect(game.view.events).toContainEqual(expect.objectContaining({ from: 'C5', path: ['B4', 'A4'], forced: true }))
+  expect(fighter()).toMatchObject({ hex: 'A4', hp: 6, lastSeen: { [dog]: 'H5' } })
   walk('H8')
-  expect(fighter().lastSeen?.[hero]).toBe('F7')
+  expect(fighter().lastSeen).toEqual({ [dog]: 'H5' })
 
   game.endTurn()
   game.bite(thug)
@@ -83,7 +84,7 @@ test('Солоний провулок: після поштовху за вози
     expect.objectContaining({
       kind: 'move',
       actorId: assassin,
-      from: 'B3',
+      from: 'A4',
       path: ['B4', 'C5', 'D5', 'E5', 'F5', 'G5'],
     }),
   )
@@ -98,11 +99,12 @@ test('Солоний провулок: після поштовху за вози
   game.attack(thug)
   game.damage()
   game.push(true)
+  expect(game.view.events).toContainEqual(expect.objectContaining({ from: 'I5', path: ['I4', 'I3'], forced: true }))
   game.attack(archer)
   game.damage()
   expect(rolls).toEqual([])
   // На G5 Вбивця тепер може реагувати на вихід Шипа, а згодом атакувати Діоніса.
-  rolls.push(1, 13, 1, 5, 1)
+  rolls.push(1, 13, 1, 80, 5, 1)
   game.endTurn()
   walk('I5')
   expect(game.view.events).toContainEqual(
@@ -113,8 +115,10 @@ test('Солоний провулок: після поштовху за вози
       }),
     }),
   )
-  game.bite(thug)
-  game.meleeRoll()
+  walk('I4')
+  expect(game.bite(thug)).toBeUndefined()
+  expect(game.meleeRoll()).toBeUndefined()
+  expect(game.meleeRoll()).toBeUndefined()
   game.endTurn()
   expect(game.view.round).toBe(3)
   expect(fighter().hex).toBe('H7')
@@ -131,7 +135,8 @@ test('поштовх Укусом також зберігає останній �
   data.spawns[0].hex = 'F7'
   data.spawns[3].hex = 'C5'
   const { game, fighter } = battle([1, 20, 1, 1, 1, 17, 1, 1], data)
-  game.bite(assassin)
+  expect(game.face('C5')).toBeUndefined()
+  expect(game.bite(assassin)).toBeUndefined()
   game.meleeRoll()
   game.meleeRoll()
   expect(fighter()).toMatchObject({ hex: 'B3', lastSeen: { [hero]: 'F7' } })
@@ -176,18 +181,19 @@ test('без спостереження та сліду Вбивця з живи
   expect(game.view.events).toEqual([{ kind: 'wait', actorId: assassin, round: 1, reason: 'lostSight', visible: false }])
 })
 
-test('зміщення Стрільця за віз зберігає слід, але не дає позначки «Насторожі»', () => {
+test.each([archer, assassin])('зміщення %s за віз зберігає слід без позначки «Насторожі»', (id) => {
   const data = loadContent()
-  data.spawns[0].hex = 'F7'
-  data.spawns[4].hex = 'C5'
+  data.spawns[0].hex = 'C7'
+  data.spawns[0].facing = 4
+  data.spawns.find(u => u.instanceId === id)!.hex = 'B4'
   const { game } = battle([20, 1, 1, 1, 1, 17, 1, 1], data)
-  game.attack(archer)
-  game.damage()
+  expect(game.attack(id)).toBeUndefined()
+  expect(game.damage()).toBeUndefined()
   expect(game.push(true)).toBeUndefined()
-  const shooter = game.view.participants.find((u) => u.instanceId === archer)!
-  expect(shooter).toMatchObject({ hex: 'B3', lastSeen: { [hero]: 'F7' } })
-  expect(shooter.watch).toBeUndefined()
-  expect(shooter.reactionAvailable).toBe(true)
+  const enemy = game.view.participants.find((u) => u.instanceId === id)!
+  expect(enemy).toMatchObject({ hex: 'B2', lastSeen: { [hero]: 'C7' }, visibleToHeroes: false })
+  expect(enemy.watch).toBeUndefined()
+  expect(enemy.reactionAvailable).toBe(true)
 })
 
 test('коли рух закінчився за укриттям, слід зберігається до наступного ходу', () => {

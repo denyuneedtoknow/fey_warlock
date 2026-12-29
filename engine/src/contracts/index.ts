@@ -53,9 +53,12 @@ export interface Profile {
     bite?: Weapon & { name: string; pushChance: number; pushHexes: number; knockdownOnCritical?: boolean }
     distract?: { name: string; rangeFt: number; requiresItem?: string }
   }
-  itemActions?: Record<string, { name: string }> & { dagger_opportunity?: Weapon & { name: string } }
+  itemActions?: Record<string, { name: string }> & {
+    dagger_opportunity?: Weapon & { name: string; usableAsAction?: boolean }
+  }
   attacks?: (Weapon & { id: string; kind: string; longRangeFt?: number })[]
   features?: {
+    shadow_strike?: boolean
     dash?: { movementMultiplier: number; useOnOpening: boolean }
     sneak_attack?: { sector: string; attackCount: number }
     retreat?: { mode: string; successMin?: number }
@@ -212,6 +215,7 @@ export interface Strike extends Attack {
   reaction: boolean
   ranged?: boolean
   sneak?: 1 | 2
+  fromShadow?: boolean
   direction: number
   attack: RollSpec
   damage: RollSpec
@@ -219,7 +223,7 @@ export interface Strike extends Attack {
   chance: number
   knockdownOnCritical?: boolean
 }
-export interface Melee {
+export interface Melee extends SightChange {
   strike: Strike
   critical?: boolean
   step: 'attack' | 'damage' | 'push'
@@ -228,7 +232,13 @@ export interface Melee {
 type SightChange = { sight?: [string[], string[]] }
 type CombatAction =
   | (Attack & { kind: 'blast'; damage: number })
-  | (SightChange & { kind: 'mistyStep'; actorId: string; from: Hex; to: Hex })
+  | (SightChange & {
+      kind: 'mistyStep'
+      actorId: string
+      from: Hex
+      to: Hex
+      displaced?: { actorId: string; to: Hex }
+    })
   | {
       kind: 'move'
       actorId: string
@@ -287,6 +297,7 @@ export interface Battle extends Stamp {
 export type Command = Stamp &
   (
     | { type: 'bite'; actorId: string; targetId: string; faces: number[] }
+    | { type: 'dagger'; actorId: string; targetId: string; faces: number[] }
     | { type: 'distract'; actorId: string; targetId: string }
     | { type: 'disengage'; actorId: string }
     | { type: 'retreatRoll'; actorId: string; face: number }

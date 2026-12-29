@@ -61,6 +61,7 @@
             "useOnOpening": { "type": "boolean" }
           }
         },
+        "shadow_strike": { "const": true },
         "sneak_attack": {
           "type": "object",
           "additionalProperties": false,

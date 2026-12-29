@@ -1,11 +1,18 @@
 import { onField, type Battle, type CombatEvent, type Hex, type Unit } from '../../contracts'
-import { distance } from './hex'
+import { distance, facingToward } from './hex'
 import { canSee } from './navigation'
 
 export function seenByHeroes(state: Battle, enemy: Unit) {
-  return enemy.side === 'enemies' && onField(enemy) && Object.values(state.units).some(
-    (hero) => hero.side === 'heroes' && onField(hero) && canSee(state, hero.hex, enemy.hex),
-  )
+  if (enemy.side !== 'enemies' || !onField(enemy)) return false
+  const { cells, profiles } = state.content
+  const concealed = !enemy.revealed && profiles[enemy.profileId].features?.shadow_strike
+  return Object.values(state.units).some((hero) => {
+    if (hero.side !== 'heroes' || !onField(hero) || !canSee(state, hero.hex, enemy.hex)) return false
+    if (!concealed) return true
+    // Той самий герой повинен бачити гекс і дивитися в його бік.
+    const sector = (facingToward(cells[hero.hex], cells[enemy.hex]) - hero.facing + 6) % 6
+    return sector === 5 || sector === 0 || sector === 1
+  })
 }
 
 export function visibleEnemyIds(state: Battle) {

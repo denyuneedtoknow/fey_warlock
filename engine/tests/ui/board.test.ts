@@ -74,7 +74,7 @@ test('сцена показує доступні цілі, два місця п�
       : paintedPortraits.has(key.slice('token:'.length)) },
     add: { graphics, container, text, image },
   })
-  scene.draw(game.view, undefined, true)
+  scene.draw(game.view, undefined, 'blast')
   const visible = game.view.participants.filter((u) => u.visibleToHeroes)
   expect(image).toHaveBeenCalledTimes(visible.length * 2 - 2)
   for (const unit of visible) {
@@ -99,7 +99,7 @@ test('сцена показує доступні цілі, два місця п�
   game.damage()
   container.mockClear()
   overlay.fillPoints.mockClear()
-  scene.draw(game.view, undefined, true)
+  scene.draw(game.view, undefined, 'blast')
   expect(enemy.destroy).toHaveBeenCalledOnce()
   expect(container).toHaveBeenCalledTimes(visible.length - 1)
   expect(overlay.fillPoints).toHaveBeenCalledTimes(1)

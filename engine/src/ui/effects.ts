@@ -15,6 +15,7 @@ type Sight = string[]
 type SightChange = { sight?: [Sight, Sight] }
 type Action =
   | AttackCue
+  | { kind: 'reveal'; sight: [Sight, Sight] }
   | { kind: 'rage'; actorId: string }
   | (Omit<Extract<CombatEvent, { kind: 'mistyStep' }>, 'sight'> & SightChange)
   | ({ kind: 'step'; actorId: string; from: Hex; to: Hex } & SightChange)
@@ -54,6 +55,8 @@ function planEffects(events: CombatEvent[], view: View) {
     time = Math.max(time, start + duration)
   }
   for (const event of events) {
+    if (event.kind === 'strike' && event.melee.sight)
+      add({ kind: 'reveal', sight: event.melee.sight }, 0)
     if (event.kind === 'rage') {
       if (event.visible === false) continue
       // Кілька Стрільців реагують на одну загибель одночасно.
@@ -63,6 +66,10 @@ function planEffects(events: CombatEvent[], view: View) {
     }
     if (event.kind === 'mistyStep') {
       place(event.actorId, event.from)
+      if (event.displaced) {
+        place(event.displaced.actorId, event.to)
+        place(event.displaced.actorId, event.displaced.to)
+      }
       add({ ...event, sight: event.sight && [event.sight[0], event.sight[1]] }, 360)
       place(event.actorId, event.to)
       continue
@@ -392,6 +399,10 @@ export class CombatEffects {
     run.elapsed += delta
     for (const step of run.steps) {
       if (step.start > run.elapsed) break
+      if (step.kind === 'reveal') {
+        if (step.start >= before) this.updateSight(step.sight[1])
+        continue
+      }
       if (step.kind === 'rescue') {
         if (step.start < before) continue
         this.position(step.actorId, this.positions.get(step.hex)!)
@@ -414,6 +425,14 @@ export class CombatEffects {
         this.position(step.actorId, t < 0.5 ? from : to)
         this.tokens.get(step.actorId)?.setAlpha(alpha)
         if (step.sight && before < step.start + step.duration / 2 && t >= 0.5) this.updateSight(step.sight[1])
+        if (step.displaced && t >= 0.5) {
+          const end = this.positions.get(step.displaced.to)!
+          const progress = 1 - (2 - 2 * t) ** 3
+          this.position(step.displaced.actorId, {
+            x: to.x + (end.x - to.x) * progress,
+            y: to.y + (end.y - to.y) * progress,
+          })
+        }
         for (const [p, radius] of [
           [from, 34 - 26 * t],
           [to, 8 + 26 * t],

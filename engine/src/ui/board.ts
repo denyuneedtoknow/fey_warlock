@@ -10,6 +10,13 @@ import { boardWidth as W, boardHeight as H, center, paintTerrain, vertices } fro
 
 const resolution = 2
 
+export type AimMode = false | 'blast' | 'dagger' | 'bite' | 'distract'
+
+function aimedTargets(view: View, mode: AimMode) {
+  if (mode === 'blast') return view.blast?.shots
+  return mode === 'dagger' ? view.daggers : view.bites
+}
+
 type InputHandlers = {
   point: (hex?: Hex) => void
   pick: (hex: Hex) => void
@@ -32,9 +39,8 @@ export class Alley extends Scene {
   private deferred = false
   private eventsToShow = new BoardEvents()
   private effects?: CombatEffects
-  private aiming = false
+  private aiming: AimMode = false
   private stepping = false
-  private distracting = false
   private target?: Hex
   private positions: Map<Hex, ReturnType<typeof center>>
 
@@ -112,7 +118,7 @@ export class Alley extends Scene {
       },
       (enemies) => this.showEnemies(enemies),
     )
-    this.draw(this.view, this.deferred, this.aiming, this.distracting, this.stepping)
+    this.draw(this.view, this.deferred, this.aiming, this.stepping)
     this.trace(this.target)
   }
 
@@ -170,10 +176,9 @@ export class Alley extends Scene {
     return token.setScale(resolution)
   }
 
-  draw(view: View, deferred = false, aiming = false, distracting = false, stepping = false) {
+  draw(view: View, deferred = false, aiming: AimMode = false, stepping = false) {
     this.stepping = stepping
     this.deferred = deferred
-    this.distracting = distracting
     this.aiming = aiming
     this.view = view
     if (!this.overlay) return
@@ -186,7 +191,7 @@ export class Alley extends Scene {
         bg.lineStyle(1.6, 0xe1dbff, 0.85).strokeCircle(x, y, 4)
       }
     } else if (aiming) {
-      for (const shot of (view.blast?.shots ?? view.bites).values()) {
+      for (const shot of aimedTargets(view, aiming)?.values() ?? []) {
         const enemy = view.participants.find((u) => u.instanceId === shot.targetId)!
         if (!enemy.visibleToHeroes) continue
         const { x, y } = this.positions.get(enemy.hex)!
@@ -245,7 +250,7 @@ export class Alley extends Scene {
         }
       }
       if (this.view !== view)
-        this.draw(this.view, this.deferred, this.aiming, this.distracting, this.stepping)
+        this.draw(this.view, this.deferred, this.aiming, this.stepping)
     })
     this.drawFog()
     this.drawSights()
@@ -342,11 +347,11 @@ export class Alley extends Scene {
     }
     if (this.aiming && this.view.active) {
       const target = this.view.participants.find((u) => onField(u) && u.visibleToHeroes && u.hex === hex)
-      const shot = target && (this.view.blast?.shots ?? this.view.bites).get(target.instanceId)
+      const shot = target && aimedTargets(this.view, this.aiming)?.get(target.instanceId)
       g.lineStyle(2.5, shot ? 0xffda84 : 0x94a6a9).strokePoints(vertices(end.x, end.y, 38), true)
       if (!shot) return
       g.lineStyle(2, 0xf6daff).strokePoints([this.positions.get(this.view.active.hex)!, end], false)
-      if (this.distracting) return
+      if (this.aiming === 'distract') return
       for (const dest of shot.push) {
         const p = this.positions.get(dest)!
         g.lineStyle(2, 0xffda84).strokePoints(vertices(p.x, p.y, 35), true)

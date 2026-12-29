@@ -1,7 +1,7 @@
 import { onField } from '../../contracts'
 import type { Battle, BlastChoice, Cast, RollSpec, Shot } from '../../contracts'
 import { distance, facingToward, pushPlan, visible } from '../board/hex'
-import { pushThrough, seenByHeroes } from '../board/sight'
+import { pushThrough, revealEnemies, seenByHeroes } from '../board/sight'
 import { attackDice, attackResult, resolveRoll, validFaces } from '../combat/dice'
 
 export function blastInfo(state: Battle) {
@@ -28,6 +28,7 @@ export function blastInfo(state: Battle) {
     from = cells[actor.hex]
   const enemies = Object.values(units).filter((u) => u.side !== actor.side && onField(u))
   const threatened = enemies.some((u) => distance(from, cells[u.hex]) === 1)
+  const hidden = new Set(enemies.filter((u) => !seenByHeroes(state, u)).map((u) => u.instanceId))
   const proficiency = profile.proficiencyBonus
   const bonuses = [
     { source: 'Харизма', value: spell.toHit - proficiency },
@@ -38,6 +39,7 @@ export function blastInfo(state: Battle) {
     if (item.spellAttackBonus) bonuses.push({ source: item.name, value: item.spellAttackBonus })
   }
   for (const enemy of enemies) {
+    if (hidden.has(enemy.instanceId)) continue
     const targetId = enemy.instanceId,
       to = cells[enemy.hex]
     const length = distance(from, to)
@@ -63,9 +65,7 @@ export function blastInfo(state: Battle) {
       attack: { ...attackDice(actor, enemy, length, threatened), bonuses },
       damage,
       pushDc: profile.spellcasting.saveDc,
-      ...pushPlan(state, enemy, axis, limit, new Set(Object.values(units)
-        .filter((u) => u.side === 'enemies' && !seenByHeroes(state, u))
-        .map((u) => u.instanceId))),
+      ...pushPlan(state, enemy, from, limit, hidden),
     })
   }
   return info
@@ -141,6 +141,7 @@ export function applyBlast(state: Battle, choice: BlastChoice): Battle {
       [actor.instanceId]: { ...actor, actionAvailable: false, facing: shot.direction },
     }
     const next = { ...state, units, lastRoll: { ...roll, hit } }
+    revealEnemies(next)
     if (hit === 'miss')
       return finishBeam(
         {
@@ -178,7 +179,7 @@ export function applyBlast(state: Battle, choice: BlastChoice): Battle {
     if (!save.passed) {
       const pushed = { ...target }
       next.units = { ...state.units, [shot.targetId]: pushed }
-      const actual = pushPlan(next, pushed, shot.direction, shot.push.length).push
+      const actual = pushPlan(next, pushed, state.content.cells[actor.hex], shot.push.length).push
       pushThrough(next, pushed, actual)
     }
     return finishBeam(next, { ...cast, pushesLeft: cast.pushesLeft - 1 })

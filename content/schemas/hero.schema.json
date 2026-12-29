@@ -100,7 +100,7 @@
         "required": ["requiresItem"],
         "if": { "properties": { "cost": { "const": "reaction" } } },
         "then": { "required": ["trigger", "automatic"] },
-        "else": { "not": { "anyOf": [{ "required": ["trigger"] }, { "required": ["automatic"] }] } }
+        "else": { "not": { "anyOf": [{ "required": ["trigger"] }, { "required": ["automatic"] }, { "required": ["usableAsAction"] }] } }
       }
     },
     "passives": {
@@ -146,6 +146,7 @@
         "requiresItem": { "$ref": "#/$defs/id" },
         "trigger": { "const": "opportunity_attack" },
         "automatic": { "type": "boolean" },
+        "usableAsAction": { "type": "boolean" },
         "consume": { "$ref": "#/$defs/positive" },
         "healing": { "type": "string", "pattern": "^[1-9][0-9]*d[1-9][0-9]*([+][0-9]+)?$" },
         "toHit": { "type": "integer" },

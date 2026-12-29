@@ -1,6 +1,6 @@
 import { test } from 'vitest'
 import { newMap, openMap, place } from '../../src/editor/model'
-import { facingToward, visible, pushPlan } from '../../src/core/board/hex'
+import { visible, pushPlan } from '../../src/core/board/hex'
 import { prepareBattle } from '../../src/core'
 test('discover', () => {
  const map = newMap()
@@ -13,8 +13,7 @@ test('discover', () => {
  for (const t of Object.values(cells)) {
    if (['A5','B5'].includes(t.hex)) continue
    target.hex=t.hex
-   const axis=facingToward(cells.B5,t)
-   const {push}=pushPlan(state,target,axis,2)
+   const {push}=pushPlan(state,target,cells.B5,2)
    if (push.length<2) continue
    for(const block of Object.values(cells)) {
      if (['A5','B5',t.hex,...push].includes(block.hex)) continue

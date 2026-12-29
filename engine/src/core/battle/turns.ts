@@ -131,15 +131,6 @@ function walk(state: Battle, actor: Unit, ordered = false) {
   let searching = searchHex()
   while (route.length) {
     const hex = route[0]
-    // План героя міг пролягати крізь невідомого ворога. Перевіряємо гекс
-    // до витрати руху й реакцій, адже фактичного виходу ще не було.
-    if (
-      actor.side === 'heroes' &&
-      Object.values(state.units).some((u) => u.side === 'enemies' && onField(u) && u.hex === hex)
-    ) {
-      state.travel = undefined
-      return
-    }
     const retreat = profiles[actor.profileId].features?.retreat
     if (
       retreat?.mode === 'check' &&

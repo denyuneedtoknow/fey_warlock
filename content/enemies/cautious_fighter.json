@@ -25,6 +25,7 @@
     "backpack": {}
   },
   "features": {
+    "shadow_strike": true,
     "sneak_attack": { "sector": "rear", "attackCount": 2 },
     "retreat": { "mode": "automatic" },
     "flee": { "hpBelow": 2 }

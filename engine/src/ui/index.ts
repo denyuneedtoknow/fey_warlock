@@ -13,7 +13,7 @@ import {
 } from './rolls'
 import { session } from '../app'
 import type { Strike, Content, Hex, Shot, Die, RollMode } from '../contracts'
-import { Alley, createGame } from './board'
+import { Alley, createGame, type AimMode } from './board'
 import { terrainName } from './terrain'
 import { card, escape, facing, turnOrder, help, layout, member, movement } from './panels'
 import { icon } from './icons'
@@ -47,11 +47,11 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
     dialog = root.querySelector('dialog')!
   const log: string[] = []
   let cursor = heroes[0].hex
-  let aiming = false
+  let aiming: AimMode = false
   let stepping = false
   let selected: Shot | undefined
   let selectedStrike: Strike | undefined
-  let distracting = false
+  const meleeOptions = () => aiming === 'dagger' ? app.view.daggers : app.view.bites
   const knownEnemies = new Set(app.view.participants.filter((u) => u.side === 'enemies' && u.revealed).map((u) => u.instanceId))
   const participant = (id: string) => app.view.participants.find((p) => p.instanceId === id)!
   // Номер відрізняє однотипних ворогів, не видаючи їхніх стартових гексів.
@@ -122,14 +122,15 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
       if (watched) get('prompt').classList.add('danger')
       return `${mist.spell.name} · ${active.hex} → ${hex} · Бонусна дія${watched ? ' · Під прицілом!' : ' · Без атаки при нагоді'}`
     }
-    if (aiming && !blast) {
+    if (aiming && aiming !== 'blast') {
       const unit = hex && at(hex)
-      const strike = unit && app.view.bites.get(unit.instanceId)
+      const strike = unit && meleeOptions().get(unit.instanceId)
       if (strike && unit)
-        return unit.profile.name + ' · ' + (distracting ? 'Повернеться до Шипа' : meleeHint(strike))
-      return (distracting ? 'Відволікти' : 'Укус') + ' · Виберіть сусіднього ворога'
+        return unit.profile.name + ' · ' + (aiming === 'distract' ? 'Повернеться до Шипа' : meleeHint(strike))
+      const label = { distract: 'Відволікти', bite: 'Укус', dagger: app.view.dagger?.name }[aiming]
+      return label + ' · Виберіть сусіднього ворога'
     }
-    if (aiming && blast) {
+    if (aiming === 'blast' && blast) {
       const unit = hex && at(hex)
       const shot = unit && blast.shots.get(unit.instanceId)
       if (shot) return unit.profile.name + ' · ' + shotHint(shot)
@@ -218,14 +219,14 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
     }
     get('count').textContent = String(log.length)
     controls()
-    scene.draw(app.view, dialog.open, aiming, distracting, stepping)
+    scene.draw(app.view, dialog.open, aiming, stepping)
     point()
   }
 
   function controls() {
     const { blast, cast, active, bites, melee } = app.view
     const finished = !active
-    const targeting = aiming || stepping
+    const targeting = !!aiming || stepping
     const hidden = targeting || !!app.path || finished || !!melee
     get('abilities').hidden = hidden
     for (const id of ['bite', 'distract']) {
@@ -240,6 +241,13 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
             ? 'Укус · одна дія'
             : 'Привернути увагу ворога на один хід'
     }
+    const dagger = get('dagger') as HTMLButtonElement
+    dagger.hidden = hidden || !app.view.dagger
+    if (app.view.dagger) dagger.textContent = app.view.dagger.name
+    dagger.disabled = !app.view.daggers.size
+    dagger.title = !active?.actionAvailable
+      ? 'Дію витрачено'
+      : dagger.disabled ? 'Підійдіть до видимого ворога впритул' : 'Удар кинджалом · одна дія'
     const disengage = get('disengage') as HTMLButtonElement
     disengage.hidden = hidden
     disengage.disabled = !active?.actionAvailable
@@ -317,11 +325,11 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
       if (unit.hp && shot.pushBlocked) log.unshift(`${name(shot.targetId)} · ${pushBlockedText(shot.pushBlocked)}`)
     }
     if (finishBattle()) return
-    aiming = !!cast && !cast.pending
+    aiming = cast && !cast.pending ? 'blast' : false
     redraw()
     show(
       'Діоніс → ' + unit.profile.name + ' · Промінь ' + beam,
-      resultPanel(lastRoll!, unit, shot, cast?.pending?.step === 'push', aiming),
+      resultPanel(lastRoll!, unit, shot, cast?.pending?.step === 'push', !!aiming),
     )
   }
 
@@ -344,7 +352,7 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
       )
     } else log.unshift(name(unit.instanceId) + ' · Без поштовху')
 
-    aiming = !!app.view.cast
+    aiming = app.view.cast ? 'blast' : false
     dialog.close()
     redraw()
     board.focus({ preventScroll: true })
@@ -381,13 +389,14 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
       }
       if (event.kind === 'strike') {
         const { strike, step } = event.melee
-        const prefix = strike.sneak
+        const technique = strike.sneak
           ? `Підлий удар ${strike.sneak}/2 · `
           : strike.reaction
             ? strike.ranged
               ? 'Насторожі · '
               : 'Атака при нагоді · '
             : ''
+        const prefix = (strike.fromShadow ? 'Удар з тіні · ' : '') + technique
         const label = prefix + strike.name + (strike.ranged && strike.reaction ? ' · ' + strike.to : '')
         const who = name(strike.attackerId) + ' → ' + name(strike.targetId)
         const result = meleeDescription(event, !!event.pushedTo && !participant(strike.targetId).visibleToHeroes)
@@ -401,6 +410,11 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
         log.unshift(`${name(event.actorId)} підводиться · витрачено ${event.costFt} фт руху`)
       } else if (event.kind === 'mistyStep') {
         log.unshift(`${name(event.actorId)} · Туманний Крок · ${event.from} → ${event.to} · Бонусна дія`)
+        if (event.displaced) {
+          const message = `Засідку викрито · ${name(event.displaced.actorId)} · ${event.to} → ${event.displaced.to}`
+          log.unshift(message)
+          messages.push(message)
+        }
       } else if (event.kind === 'move') {
         const route = [event.from, ...event.path].join(' → ')
         log.unshift(
@@ -457,10 +471,10 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
     if (messages.length) note(messages[messages.length - 1])
   }
 
-  function aimShyp(distract: boolean) {
-    if (!app.view.bites.size || app.path) return
-    aiming = true
-    distracting = distract
+  function aimMelee(mode: 'bite' | 'dagger' | 'distract') {
+    const targets = mode === 'dagger' ? app.view.daggers : app.view.bites
+    if (!targets.size || app.path) return
+    aiming = mode
     redraw()
     board.focus({ preventScroll: true })
   }
@@ -472,7 +486,9 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
   function rollMelee() {
     const strike = app.view.melee?.strike ?? selectedStrike
     if (!strike) return
-    const error = app.view.melee ? app.meleeRoll() : app.bite(strike.targetId)
+    const error = app.view.melee
+      ? app.meleeRoll()
+      : aiming === 'dagger' ? app.dagger(strike.targetId) : app.bite(strike.targetId)
     if (error) return show('Кидок недоступний', escape(error))
     aiming = false
     report()
@@ -517,7 +533,6 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
     aiming = false
     selected = undefined
     selectedStrike = undefined
-    distracting = false
     log.length = 0
     log.push('Ініціатива · ' + turnOrder(app.view, name).summary)
     note('')
@@ -578,19 +593,21 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
     const unit = at(hex)
     if (aiming) {
       point(hex)
-      const strike = unit && app.view.bites.get(unit.instanceId)
+      if (aiming === 'blast') {
+        const shot = unit && app.view.blast?.shots.get(unit.instanceId)
+        if (shot) aim(shot)
+        return
+      }
+      const strike = unit && meleeOptions().get(unit.instanceId)
       if (unit && strike) {
         selectedStrike = strike
-        if (distracting) {
+        if (aiming === 'distract') {
           show(
             'Відволікти · ' + unit.profile.name,
             '<p>Ворог повернеться до Шипа й обере його ціллю на наступному ході. Витрачає одну дію.</p><div class="actions"><button data-click="close">Назад</button><button class="primary" data-click="provoke">Відволікти</button></div>',
           )
-        } else show('Шип → ' + unit.profile.name, meleePanel(strike))
-        return
+        } else show(meleeTitle(strike), meleePanel(strike))
       }
-      const shot = unit && app.view.blast?.shots.get(unit.instanceId)
-      if (shot) aim(shot)
       return
     }
     if (unit) return details(unit.instanceId)
@@ -623,8 +640,9 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
 
   const commands: Record<string, () => void> = {
     enterBattle,
-    bite: () => aimShyp(false),
-    distract: () => aimShyp(true),
+    dagger: () => aimMelee('dagger'),
+    bite: () => aimMelee('bite'),
+    distract: () => aimMelee('distract'),
     provoke: () => {
       if (!selectedStrike || app.distract(selectedStrike.targetId)) return
       report()
@@ -651,9 +669,8 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
       board.focus({ preventScroll: true })
     },
     spell: () => {
-      distracting = false
       if (!app.view.blast?.shots.size || app.path) return
-      aiming = true
+      aiming = 'blast'
       redraw()
       board.focus({ preventScroll: true })
     },
@@ -727,7 +744,7 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
           mode = 'normal'
         } else mode = btn.dataset.mode as RollMode
         commands.dice()
-      } else if (detail && aiming && (app.view.blast?.shots.has(detail) || app.view.bites.has(detail))) {
+      } else if (detail && aiming && (aiming === 'blast' ? app.view.blast?.shots.has(detail) : meleeOptions().has(detail))) {
         pick(app.view.participants.find((u) => u.instanceId === detail)!.hex)
       } else if (detail) details(detail)
       else if (click) commands[click]()
@@ -745,7 +762,7 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
     'close',
     () => {
       if (opening || dialog.open) return
-      scene.draw(app.view, false, aiming, distracting, stepping)
+      scene.draw(app.view, false, aiming, stepping)
       point()
       if (aiming || stepping) board.focus({ preventScroll: true })
     },

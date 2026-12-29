@@ -64,14 +64,6 @@
       },
       {
         "id": "house",
-        "hex": "I1"
-      },
-      {
-        "id": "house",
-        "hex": "H2"
-      },
-      {
-        "id": "house",
         "hex": "I2"
       },
       {
@@ -144,14 +136,10 @@
       },
       {
         "id": "cart",
-        "hex": "C4"
-      },
-      {
-        "id": "cart",
         "hex": "K3"
       },
       {
-        "id": "cart",
+        "id": "house",
         "hex": "K5"
       },
       {
@@ -179,12 +167,40 @@
         "hex": "L3"
       },
       {
-        "id": "barrels",
+        "id": "house",
         "hex": "L5"
       },
       {
         "id": "barrels",
         "hex": "B3"
+      },
+      {
+        "id": "barrels",
+        "hex": "C7"
+      },
+      {
+        "id": "bales",
+        "hex": "I8"
+      },
+      {
+        "id": "house",
+        "hex": "H2"
+      },
+      {
+        "id": "cart",
+        "hex": "C1"
+      },
+      {
+        "id": "cart",
+        "hex": "A3"
+      },
+      {
+        "id": "cart",
+        "hex": "A7"
+      },
+      {
+        "id": "cart",
+        "hex": "L1"
       }
     ],
     "decorations": [
@@ -286,10 +302,6 @@
       },
       {
         "id": "lantern",
-        "hex": "C6"
-      },
-      {
-        "id": "lantern",
         "hex": "D7"
       },
       {
@@ -314,15 +326,27 @@
       },
       {
         "id": "lantern",
-        "hex": "K1"
+        "hex": "D2"
       },
       {
         "id": "lantern",
-        "hex": "A2"
+        "hex": "D5"
       },
       {
         "id": "lantern",
-        "hex": "D1"
+        "hex": "I7"
+      },
+      {
+        "id": "lantern",
+        "hex": "K5"
+      },
+      {
+        "id": "lantern",
+        "hex": "J2"
+      },
+      {
+        "id": "lantern",
+        "hex": "H2"
       }
     ]
   },
@@ -342,12 +366,6 @@
   ],
   "enemies": [
     {
-      "instanceId": "thug_2",
-      "profileId": "thug",
-      "hex": "F2",
-      "facing": 2
-    },
-    {
       "instanceId": "thug_3",
       "profileId": "thug",
       "hex": "G2",
@@ -357,8 +375,14 @@
     {
       "instanceId": "archer_1",
       "profileId": "archer",
-      "hex": "E3",
-      "facing": 1
+      "hex": "C3",
+      "facing": 1,
+      "orders": [
+        {
+          "turn": 1,
+          "action": "wait"
+        }
+      ]
     },
     {
       "instanceId": "thug_1",
@@ -368,10 +392,21 @@
       "portraitId": "thug_orc"
     },
     {
-      "instanceId": "thug_4",
-      "profileId": "thug",
-      "hex": "E5",
-      "facing": 1
+      "instanceId": "cautious_fighter_1",
+      "profileId": "cautious_fighter",
+      "hex": "J1",
+      "facing": 3,
+      "orders": [
+        {
+          "turn": 1,
+          "action": "wait"
+        },
+        {
+          "turn": 2,
+          "action": "move",
+          "hex": "G1"
+        }
+      ]
     }
   ],
   "turnOrder": "initiative",

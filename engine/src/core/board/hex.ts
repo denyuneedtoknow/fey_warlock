@@ -29,8 +29,10 @@ export function neighbors(from: Cell, cells: Record<Hex, Cell>): Cell[] {
 
 // Найближча вісь до променя між центрами. На межі секторів обираємо за годинниковою стрілкою.
 export function facingToward(from: Cell, to: Cell): number {
-  const x = to.q - from.q,
-    y = to.r - from.r
+  return nearestAxis(to.q - from.q, to.r - from.r)
+}
+
+function nearestAxis(x: number, y: number): number {
   if (x === 0 && y === 0) return -1
   const projections = [2 * x + y, x + 2 * y, y - x, -2 * x - y, -x - 2 * y, x - y]
   const max = Math.max(...projections)
@@ -75,11 +77,20 @@ export function visibleAcross(from: Cell, to: Cell, obstacles: readonly Cell[]) 
   return true
 }
 
-export function pushPlan(state: Battle, target: Unit, axis: number, limit: number, ignore?: ReadonlySet<string>): PushPlan {
+export function pushPlan(state: Battle, target: Unit, from: Cell, limit: number, ignore?: ReadonlySet<string>): PushPlan {
   const { cells } = state.content
-  let cell = cells[target.hex]
+  const origin = cells[target.hex]
+  const length = distance(from, origin)
+  const dq = origin.q - from.q, dr = origin.r - from.r
+  let cell = origin
   const path: Hex[] = []
-  for (let n = 0; n < limit; n++) {
+  for (let n = 1; n <= limit; n++) {
+    // Цілимо в точку origin + n * (dq, dr) / length на продовженні променя.
+    // Віднімаємо вже пройдений шлях. Множення на length дає змогу порівнювати напрями без похибки округлення.
+    const axis = nearestAxis(
+      n * dq - (cell.q - origin.q) * length,
+      n * dr - (cell.r - origin.r) * length,
+    )
     const next = neighbors(cell, cells).find((c) => direction(cell, c) === axis)
     if (!next) return path.length ? { push: path } : { push: path, pushBlocked: { kind: 'edge' } }
     const occupied = Object.values(state.units).some((u) => onField(u) && u.hex === next.hex && !ignore?.has(u.instanceId))

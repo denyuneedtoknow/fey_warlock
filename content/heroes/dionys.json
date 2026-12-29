@@ -136,20 +136,11 @@
       "cost": "reaction",
       "trigger": "opportunity_attack",
       "automatic": true,
+      "usableAsAction": true,
       "rangeFt": 5,
       "toHit": 4,
       "damage": "1d4+1",
       "damageType": "piercing"
-    },
-    "staff_strike": {
-      "name": "Удар посохом",
-      "requiresItem": "battle_staff",
-      "kind": "attack",
-      "cost": "action",
-      "rangeFt": 5,
-      "toHit": 2,
-      "damage": "1d6",
-      "damageType": "bludgeoning"
     },
     "drink_healing_potion": {
       "name": "Випити зілля",
@@ -163,6 +154,7 @@
     }
   },
   "deferred": {
+    "staff_strike": "Удар посохом",
     "thorn_barrier": "Терновий Бар’єр",
     "guidance": "Керівництво",
     "mage_hand": "Магічна Рука",

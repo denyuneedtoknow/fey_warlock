@@ -128,6 +128,15 @@ function checkProfile(file: string, profile: SourceProfile, items: Record<string
       'Потрібна сума модифікатора Харизми й майстерності',
     )
   }
+  const dagger = profile.itemActions?.dagger_opportunity
+  if (dagger && dagger.toHit !== Math.floor((profile.abilities.dex - 10) / 2) + profile.proficiencyBonus) {
+    throw new ContentError(
+      file,
+      'itemActions.dagger_opportunity.toHit',
+      'attack_bonus',
+      'Потрібна сума модифікатора Спритності й майстерності',
+    )
+  }
   for (const group of ['actions', 'itemActions'] as const) {
     for (const [key, action] of Object.entries(profile[group] ?? {})) {
       item(action.requiresItem, `${group}.${key}.requiresItem`)

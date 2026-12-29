@@ -2,6 +2,7 @@ import {
   dice,
   onField,
   type Battle,
+  type Hex,
   type Profile,
   type RollSpec,
   type Strike,
@@ -22,6 +23,11 @@ export function meleeWeapon(profile: Profile): Weapon | undefined {
   if (weapon?.requiresItem && !Object.values(profile.inventory.equipped).includes(weapon.requiresItem))
     return
   return weapon
+}
+
+export function daggerAction(profile: Profile) {
+  const dagger = profile.itemActions?.dagger_opportunity
+  return dagger?.usableAsAction && dagger === meleeWeapon(profile) ? dagger : undefined
 }
 
 export function strikeInfo(
@@ -47,6 +53,7 @@ export function strikeInfo(
   const axis = ranged ? facingToward(from, to) : direction(from, to)
   const steps = distance(from, to)
   if (!weapon || axis < 0 || !canSee(state, actor.hex, target.hex)) return
+  if (actor.side === 'heroes' && !seenByHeroes(state, target)) return
   if ((bow?.longRangeFt ?? weapon.rangeFt) < steps * hexSizeFt) return
   const rage = actor.rageTurns ? profile.rage?.modifiers : undefined
   const penalty =
@@ -58,17 +65,20 @@ export function strikeInfo(
   const sneak = behind && !reaction && profile.features?.sneak_attack?.attackCount === 2
   if (followUp && !sneak) return
   const bite = profile.actions?.bite
+  const dagger = profile.itemActions?.dagger_opportunity
+  if (weapon === dagger && !reaction && !dagger.usableAsAction) return
   const item = weapon.requiresItem ? items[weapon.requiresItem] : undefined
   const name =
     bite?.name ??
-    profile.itemActions?.dagger_opportunity?.name ??
+    dagger?.name ??
     item?.visibleName ??
     item?.name ??
     'Ближня атака'
+  const modifierSource = weapon === dagger ? 'Спритність' : name
   const attack: RollSpec = {
     ...attackDice(actor, target, steps, penalty),
     bonuses: [
-      { source: name, value: weapon.toHit - profile.proficiencyBonus },
+      { source: modifierSource, value: weapon.toHit - profile.proficiencyBonus },
       { source: 'Майстерність', value: profile.proficiencyBonus },
     ],
   }
@@ -85,7 +95,7 @@ export function strikeInfo(
     die,
     count: Number(count),
     mode: 'normal',
-    bonuses: [{ source: name, value: Number(bonus ?? 0) }],
+    bonuses: [{ source: modifierSource, value: Number(bonus ?? 0) }],
   }
   if (behind && followUp !== 'hit') damage.bonuses.push({ source: 'Зі спини', value: 2 })
   if (rage) damage.bonuses.push({ source: 'Лють', value: rage.attackDamage })
@@ -101,7 +111,7 @@ export function strikeInfo(
     reaction,
     ranged,
     sneak: sneak ? (followUp ? 2 : 1) : undefined,
-    push: bite ? pushPlan(state, target, axis, bite.pushHexes,
+    push: bite ? pushPlan(state, target, from, bite.pushHexes,
       actor.side === 'heroes' ? new Set(Object.values(state.units)
         .filter((u) => u.side === 'enemies' && !seenByHeroes(state, u))
         .map((u) => u.instanceId)) : undefined).push : [],
@@ -110,11 +120,12 @@ export function strikeInfo(
   }
 }
 
-export function biteTargets(state: Battle) {
+export function meleeTargets(state: Battle, action: 'bite' | 'dagger') {
   const targets = new Map<string, Strike>()
   const actor = state.activeId && state.units[state.activeId]
-  if (!actor || state.melee || state.cast || !state.content.profiles[actor.profileId].actions?.bite)
-    return targets
+  if (!actor || actor.side !== 'heroes' || state.melee || state.cast || !actor.actionAvailable) return targets
+  const profile = state.content.profiles[actor.profileId]
+  if (!(action === 'bite' ? profile.actions?.bite : daggerAction(profile))) return targets
   for (const id of Object.keys(state.units)) {
     const strike = strikeInfo(state, actor.instanceId, id, false)
     if (strike) targets.set(id, strike)
@@ -125,6 +136,12 @@ export function biteTargets(state: Battle) {
 // Усі зміни нижче стосуються лише робочої копії поточної команди.
 export function beginStrike(state: Battle, strike: Strike) {
   const actor = state.units[strike.attackerId]
+  const before = visibleEnemyIds(state)
+  if (state.content.profiles[actor.profileId].features?.shadow_strike && !actor.revealed) {
+    // Першу спробу атаки видно ще до кидка, зокрема під час реакції.
+    actor.revealed = true
+    strike = { ...strike, fromShadow: true }
+  }
   cancelWatch(state, state.units[strike.targetId])
   if (strike.reaction) {
     actor.reactionAvailable = false
@@ -133,6 +150,8 @@ export function beginStrike(state: Battle, strike: Strike) {
   } else actor.actionAvailable = false
   actor.facing = strike.direction
   state.melee = { strike, step: 'attack', spec: strike.attack }
+  const after = revealEnemies(state)
+  if (after.length > before.length) state.melee.sight = [before, after]
 }
 
 export function triggerRage(state: Battle, target: Unit) {
@@ -200,7 +219,7 @@ export function resolveStrike(state: Battle, faces: number[]) {
   const roll = resolveRoll(spec, faces)
   const before = step === 'damage' && roll.total >= target.hp ? visibleEnemyIds(state) : undefined
   state.melee = undefined
-  let pushedTo: string | undefined
+  let pushPath: Hex[] = []
   let knockedDown = false
   if (step === 'attack') {
     const hit = attackResult(roll, state.content.profiles[target.profileId].ac)
@@ -221,9 +240,8 @@ export function resolveStrike(state: Battle, faces: number[]) {
   } else {
     state.lastRoll = roll
     if (roll.total <= strike.chance) {
-      const actual = pushPlan(state, target, strike.direction, strike.push.length).push
-      pushedTo = actual.at(-1)
-      if (pushedTo && strike.reaction) {
+      pushPath = pushPlan(state, target, state.content.cells[strike.from], strike.push.length).push
+      if (pushPath.length && strike.reaction) {
         state.travel = undefined
         if (target.profileId === 'archer') state.enemyTarget = undefined
       }
@@ -234,13 +252,13 @@ export function resolveStrike(state: Battle, faces: number[]) {
     melee,
     roll: state.lastRoll,
     hp: target.hp,
-    pushedTo,
+    pushedTo: pushPath.at(-1),
     knockedDown,
     visible,
     targetVisible,
     sight: before && [before, visibleEnemyIds(state)],
   })
-  if (pushedTo) pushThrough(state, target, pushPlan(state, target, strike.direction, strike.push.length).push)
+  if (pushPath.length) pushThrough(state, target, pushPath)
   if (strike.sneak === 1 && !state.melee && onField(target)) {
     const second = strikeInfo(state, strike.attackerId, targetId, false, {
       followUp: step === 'attack' ? 'miss' : 'hit',

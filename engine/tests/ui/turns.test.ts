@@ -588,3 +588,50 @@ test('попередження про приціл до підтвердженн
     root.remove()
   }
 })
+
+test('Діоніс окремо вибирає кинджал і Постріл, перегляд удару не витрачає дію', () => {
+  const root = document.createElement('div')
+  document.body.append(root)
+  const data = loadContent()
+  data.spawns[2].hex = 'C5'
+  const random = vi.spyOn(Math, 'random').mockReturnValue(0.65).mockReturnValueOnce(0.99)
+  const unmount = mountFight(root, data)
+  const button = (cmd: string) => root.querySelector<HTMLButtonElement>(`[data-click="${cmd}"]`)!
+  const dialog = root.querySelector('dialog')!
+  try {
+    expect(button('dagger').hidden).toBe(false)
+    expect(button('bite').hidden).toBe(true)
+    button('dagger').click()
+    board.pick('H4')
+    expect(dialog.open).toBe(false)
+    board.pick('C5')
+    expect(dialog.textContent).toContain('Діоніс → Головоріз')
+    expect(dialog.textContent).toContain('Удар кинджалом · 1 дія')
+    expect(dialog.textContent).toContain('Спритність')
+    expect(dialog.textContent).toContain('Майстерність')
+    button('close').click()
+    button('stop').click()
+    expect(button('spell').disabled).toBe(false)
+    button('spell').click()
+    board.pick('C5')
+    expect(dialog.textContent).toContain('Промінь')
+    button('close').click()
+    button('stop').click()
+    button('dagger').click()
+    board.pick('C5')
+    button('melee').click()
+    expect(button('melee').textContent).toContain('1d4')
+    button('melee').click()
+    expect(dialog.textContent).toContain('4 шкоди')
+    button('close').click()
+    for (const id of ['spell', 'dagger', 'disengage']) expect(button(id).disabled).toBe(true)
+    expect(button('mistyStep').disabled).toBe(false)
+    button('log').click()
+    expect(dialog.textContent).toContain('Діоніс → Головоріз · Удар кинджалом')
+    expect(dialog.textContent).not.toContain('Атака при нагоді')
+  } finally {
+    random.mockRestore()
+    unmount()
+    root.remove()
+  }
+})
