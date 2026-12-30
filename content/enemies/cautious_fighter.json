@@ -21,7 +21,7 @@
   "proficientSkills": [],
   "behavior": "avoid_hazards",
   "inventory": {
-    "equipped": {"weapon": "wave"},
+    "equipped": {"weapon": "saber"},
     "backpack": {}
   },
   "features": {
@@ -34,7 +34,7 @@
   "attacks": [
     {
       "id": "melee",
-      "requiresItem": "wave",
+      "requiresItem": "saber",
       "kind": "melee",
       "rangeFt": 5,
       "toHit": 4,

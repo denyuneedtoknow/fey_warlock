@@ -146,14 +146,19 @@ describe('Солоний провулок', () => {
     expect(back.units[dionys]).toMatchObject({ hex: 'B4', movementFt: 30, facing: 5 })
   })
 
-  it('дозволяє проходити крізь союзника, але забороняє зупинку на його гексі', () => {
+  it('обходить союзника й відхиляє спробу пройти крізь нього або стати на його гекс', () => {
     const state = startWith()
     state.units[dionys].hex = 'D6'
     const paths = reachable(state)
     expect(paths.has('D6')).toBe(false)
-    expect(paths.get('E6')).toEqual(['D6', 'E6'])
+    const detour = paths.get('E6')!
+    expect(detour).toHaveLength(3)
+    expect(detour).not.toContain('D6')
     reject(state, move(state, ['D6']))
-    expect(commit(state, move(state, ['D6', 'E6'])).units[shyp].movementFt).toBe(30)
+    reject(state, move(state, ['D6', 'E6']))
+    expect(commit(state, move(state, detour)).units[shyp].movementFt).toBe(25)
+    state.units[dionys].hp = 0
+    expect(reachable(state).get('E6')).toEqual(['D6', 'E6'])
   })
 
   it('відхиляє порожній шлях, стрибки, петлі, вихід за поле, ворога й перевитрату руху', () => {

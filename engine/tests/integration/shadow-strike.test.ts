@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { session } from '../../src/app'
-import { apply, createBattle, prepareBattle } from '../../src/core'
+import { apply, createBattle, prepareBattle, reachable } from '../../src/core'
 import { distance, neighbors } from '../../src/core/board/hex'
 import { relocate, seenByHeroes } from '../../src/core/board/sight'
 import { newMap, openMap, paint, place } from '../../src/editor/model'
@@ -162,10 +162,17 @@ test('прихована засідка за Шипом не залишає дв
   const map = ambush('B5')
   place(map, 'C5', 'shyp')
   const active = createBattle(openMap(map).content, [20, 1, 1])
-  const path = ['D5', 'C5', 'B5']
-  const result = apply(active, { type: 'move', attemptId: 1, revision: 0, actorId: dionys, path })
+  const move = { type: 'move' as const, attemptId: 1, revision: 0, actorId: dionys }
+  const blocked = apply(active, { ...move, path: ['D5', 'C5', 'B5'] })
+  expect(blocked).toMatchObject({ ok: false, reason: 'Шлях перекрито союзником.' })
+  expect(blocked.state.units[assassin].revealed).toBeUndefined()
+  const path = reachable(active).get('B5')!
+  expect(path).not.toContain('C5')
+  expect(path.at(-1)).toBe('B5')
+  const result = apply(active, { ...move, path })
   expect(result.ok).toBe(true)
-  expect(result.state.units[dionys]).toMatchObject({ hex: 'D5', movementFt: 25 })
+  expect(result.state.units[dionys]).toMatchObject({ hex: path.at(-2), movementFt: 30 - 5 * (path.length - 1) })
+  expect(result.state.units[assassin].hex).toBe('B5')
   expect(result.state.units.shyp_1.hex).toBe('C5')
   expect(result.state.units[assassin].revealed).toBe(true)
 })

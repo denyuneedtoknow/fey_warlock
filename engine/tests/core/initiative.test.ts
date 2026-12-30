@@ -12,7 +12,7 @@ const d = 'dionys_1',
   archer = 'archer_1'
 
 test('всі учасники кидають один раз, черга зберігається через межу раунду', () => {
-  const rolls = [10, 2, 19, 7, 1, 1, 1, 1, 1, 1, 20, 1, 1, 1, 1]
+  const rolls = [10, 2, 19, 7, 1, 1, 1, 1, 1, 20, 1, 1, 1, 1]
   const die = vi.fn(() => rolls.shift()!)
   const game = session(content, die)
   const order = game.view.order
@@ -39,9 +39,14 @@ test('всі учасники кидають один раз, черга збе�
   expect(game.view.active?.instanceId).toBe(dog)
   expect(game.view.skipped).toEqual([])
   expect(game.view.participants.find((u) => u.instanceId === fighter)).toMatchObject({
-    hex: 'C5',
-    actionAvailable: false,
+    hex: 'D7',
+    movementFt: 0,
+    actionAvailable: true,
   })
+  const detour = game.view.events.flatMap(e => e.kind === 'move' && e.actorId === fighter ? e.path : [])
+  expect(detour).toHaveLength(6)
+  expect(detour).not.toContain('D5')
+  expect(game.view.events.some(e => e.kind === 'strike')).toBe(false)
   game.endTurn()
   expect(game.view.skipped).toEqual([])
   expect(game.view.events[0]).toMatchObject({ kind: 'move', actorId: archer, path: ['K6'] })
@@ -51,9 +56,9 @@ test('всі учасники кидають один раз, черга збе�
     roll: { mode: 'disadvantage' },
   })
   expect(game.view).toMatchObject({ round: 2, order, active: { instanceId: d } })
-  expect(die).toHaveBeenCalledTimes(10)
+  expect(die).toHaveBeenCalledTimes(9)
   game.reset()
-  expect(die).toHaveBeenCalledTimes(15)
+  expect(die).toHaveBeenCalledTimes(14)
   expect(game.view.round).toBe(1)
   expect(game.view.order[0]).toMatchObject({ actorId: d, roll: 20 })
 })

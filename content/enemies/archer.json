@@ -21,7 +21,7 @@
   "proficientSkills": [],
   "behavior": "keep_distance",
   "inventory": {
-    "equipped": {"weapon": "gull", "offhand": "fang"},
+    "equipped": {"weapon": "bow", "offhand": "dagger"},
     "backpack": {}
   },
   "features": {
@@ -43,7 +43,7 @@
   "attacks": [
     {
       "id": "ranged",
-      "requiresItem": "gull",
+      "requiresItem": "bow",
       "kind": "ranged",
       "rangeFt": 30,
       "longRangeFt": 40,
@@ -54,7 +54,7 @@
     },
     {
       "id": "melee",
-      "requiresItem": "fang",
+      "requiresItem": "dagger",
       "kind": "melee",
       "rangeFt": 5,
       "toHit": 5,

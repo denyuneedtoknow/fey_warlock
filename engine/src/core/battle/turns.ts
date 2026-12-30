@@ -1,7 +1,7 @@
-import { crossSpikes } from '../combat/hazards'
+import { crossSpikes, spotSpikes } from '../combat/hazards'
 import { onField, type RollDie, type Battle, type Hex, type Unit } from '../../contracts'
 import { direction, distance } from '../board/hex'
-import { affordablePath, canSee, destinations, pathCost, stepCost } from '../board/navigation'
+import { affordablePath, avoidsSpikes, canSee, destinations, occupiedHexes, pathCost, stepCost } from '../board/navigation'
 import { recordEvent, relocate, visibleEnemyIds } from '../board/sight'
 import { beginStrike, strikeInfo } from '../combat/melee'
 import { opportunityAttackers } from '../combat/opportunity'
@@ -52,6 +52,15 @@ function planTravel(state: Battle, actor: Unit, path: Hex[]) {
   state.travel = affordablePath(state, actor, path)
 }
 
+function moveTo(state: Battle, actor: Unit, target: Hex) {
+  for (const { hex, path } of destinations(state, actor)) {
+    if (hex !== target) continue
+    planTravel(state, actor, path)
+    return true
+  }
+  return false
+}
+
 // Наказ споживаємо до першого кроку. Кидок реакції може перервати рух,
 // але повернення в settle не має повторно запускати наказ або давати новий рух.
 function followOrder(state: Battle, actor: Unit) {
@@ -76,11 +85,7 @@ function followOrder(state: Battle, actor: Unit) {
   }
   if (order.action === 'route') {
     const { cells } = state.content
-    const blocked = new Set(
-      Object.values(state.units)
-        .filter((u) => u.side !== actor.side && onField(u))
-        .map((u) => u.hex),
-    )
+    const blocked = occupiedHexes(state)
     // Після попередніх ходів ворог уже може стояти на одному з кроків.
     const path: Hex[] = []
     for (const hex of order.path.slice(order.path.indexOf(actor.hex) + 1)) {
@@ -94,13 +99,7 @@ function followOrder(state: Battle, actor: Unit) {
     recordEvent(state, end === order.path.at(-1) ? event : { ...event, failed: true })
     return
   }
-  for (const { hex, path } of destinations(state, actor)) {
-    if (hex !== order.hex) continue
-    recordEvent(state, event)
-    planTravel(state, actor, path)
-    return
-  }
-  recordEvent(state, { ...event, failed: true })
+  recordEvent(state, moveTo(state, actor, order.hex) ? event : { ...event, failed: true })
 }
 
 // Зір і «Насторожі» перевіряємо на фактичному гексі появи, зокрема після телепортації.
@@ -119,11 +118,15 @@ export function triggerWatch(state: Battle, actor: Unit) {
 // удару перевіряємо той самий вихід для решти учасників у порядку ініціативи.
 function walk(state: Battle, actor: Unit, die?: RollDie, ordered = false) {
   const { cells, profiles } = state.content
-  const from = actor.hex
-  const path: string[] = []
-  const sight: string[][] = []
-  const dash = actor.movementFt > profiles[actor.profileId].speedFt
-  const movement = { kind: 'move' as const, actorId: actor.instanceId, path, from, dash, sight, costFt: 0 }
+  const order = ordered && !actor.search ? actor.orders?.find(o => o.turn === actor.turnNumber) : undefined
+  // Авторський маршрут фіксує кожен крок. Під час втечі Вбивця теж не шукає обхід.
+  const shouldAvoid = () => order?.action !== 'route' && !fleeing(state, actor) && avoidsSpikes(state, actor)
+  const segment = () => ({
+    kind: 'move' as const, actorId: actor.instanceId, from: actor.hex,
+    dash: actor.movementFt > profiles[actor.profileId].speedFt,
+    path: [] as Hex[], sight: [] as string[][], costFt: 0,
+  })
+  let movement = segment()
   const exploring = !!actor.search
   let route = [...state.travel!]
   const searchHex = () =>
@@ -133,6 +136,22 @@ function walk(state: Battle, actor: Unit, die?: RollDie, ordered = false) {
   let searching = searchHex()
   while (route.length) {
     const hex = route[0]
+    const spotted = spotSpikes(state, actor, hex, die)
+    // Розділяємо записи руху, щоб кидок передував небезпечному кроку в журналі.
+    if (spotted !== undefined) movement = segment()
+    if (spotted && shouldAvoid()) {
+      state.travel = undefined
+      if (exploring) return // explore знову обере прохід з поточної позиції.
+      if (order?.action === 'move') {
+        moveTo(state, actor, order.hex)
+      } else {
+        state.enemyTarget = undefined
+        prepareEnemy(state, actor)
+        searching = searchHex()
+      }
+      route = state.travel ?? []
+      continue
+    }
     const retreat = profiles[actor.profileId].features?.retreat
     if (
       retreat?.mode === 'check' &&
@@ -160,51 +179,39 @@ function walk(state: Battle, actor: Unit, die?: RollDie, ordered = false) {
     if (state.melee) break
     const previous = actor.hex
     cancelWatch(state, actor)
-    if (!path.length) {
-      sight.push(visibleEnemyIds(state))
+    if (!movement.path.length) {
+      movement.sight.push(visibleEnemyIds(state))
       recordEvent(state, movement)
     }
     actor.facing = direction(cells[actor.hex], cells[hex])
-    sight.push(relocate(state, actor, hex))
+    movement.sight.push(relocate(state, actor, hex))
     const cost = stepCost(state, actor, hex)
     actor.movementFt -= cost
     movement.costFt += cost
-    path.push(hex)
+    movement.path.push(hex)
     crossSpikes(state, actor, previous, die)
     if (!actor.hp) return
     route.shift()
-    const inTransit = Object.values(state.units).some((u) => u !== actor && onField(u) && u.hex === hex)
     if (exploring) {
       inspect(state, actor)
       if (!actor.search) {
-        if (!inTransit) {
-          state.travel = undefined
-          return
-        }
-        // Старий шлях міг вести крізь щойно поміченого героя.
-        // Спочатку звільняємо гекс союзника, потім обираємо атаку.
-        for (const exit of destinations(state, actor)) {
-          if (!exit.path.length) continue
-          route = affordablePath(state, actor, exit.path)
-          break
-        }
+        state.travel = undefined
+        return
       }
     }
+    // Після першої рани вихід теж небезпечний. Лють може змінити рішення.
+    if (state.spikes?.hexes.includes(hex) && shouldAvoid()) {
+      state.travel = undefined
+      return
+    }
     // Перебудовуємо решту маршруту, коли Вбивця знайшов ціль або перевірив її слід.
-    // На гексі союзника зупинятися не можна.
-    if (searching && searching !== searchHex() && !inTransit) {
+    if (searching && searching !== searchHex()) {
       const plan = assassinRoute(state, actor)
       state.enemyTarget = plan?.targetId
       route = plan ? affordablePath(state, actor, plan.path) : []
       searching = searchHex()
     }
-    if (
-      actor.profileId === 'archer' &&
-      !ordered &&
-      !inTransit &&
-      archerTarget(state, actor) &&
-      !threatened(state, actor)
-    ) {
+    if (actor.profileId === 'archer' && !ordered && archerTarget(state, actor) && !threatened(state, actor)) {
       state.travel = undefined
       return
     }
@@ -232,6 +239,7 @@ function explore(state: Battle, actor: Unit, die?: RollDie) {
 }
 
 function waitReason(state: Battle, actor: Unit) {
+  if (state.spikes?.hexes.includes(actor.hex) && avoidsSpikes(state, actor)) return 'avoidingSpikes'
   if (actor.search) {
     if (!actor.search.destination) return 'searched'
     return Object.values(actor.lastSeen ?? {}).includes(actor.search.destination) ? 'searching' : 'exploring'

@@ -204,3 +204,26 @@ test('на пізнішому ході не можна перестрибнут�
   expect(enemy().hex).toBe('H5')
   expect(game.view.events[1]).toMatchObject({ kind: 'strike' })
 })
+
+test('маршрут переривається перед союзником, Стрілець може стріляти через нього', () => {
+  const map = arena('archer', 'G5', { turn: 1, action: 'route', path: ['F5', 'E5', 'D5'] })
+  place(map, 'E5', 'thug')!.orders = [{ turn: 1, action: 'wait' }]
+  const { game, enemy } = play(map)
+  expect(game.view.events[0]).toMatchObject({ kind: 'order', failed: true })
+  expect(game.view.events[1]).toMatchObject({ kind: 'move', from: 'G5', path: ['F5'], costFt: 5 })
+  expect(enemy().hex).toBe('F5')
+  expect(game.view.events[2]).toMatchObject({ kind: 'strike', melee: { strike: { from: 'F5', ranged: true } } })
+})
+
+test('союзник у вузькому проході блокує наказ на вихід і звичайне переслідування', () => {
+  const map = arena('thug', 'G5', { turn: 1, action: 'move', hex: 'D5' })
+  place(map, 'F5', 'cautious_fighter')!.orders = [{ turn: 1, action: 'wait' }]
+  for (const hex of ['F4', 'G4', 'H5', 'G6', 'F6']) paint(map, hex, 'house')
+  const { game, enemy } = play(map)
+  expect(game.view.events).toContainEqual(expect.objectContaining({
+    kind: 'order', actorId: enemy().instanceId, failed: true,
+  }))
+  expect(enemy()).toMatchObject({ hex: 'G5', movementFt: 30 })
+  expect(game.view.events.some(e => e.kind === 'move')).toBe(false)
+  expect(game.view.events).toContainEqual(expect.objectContaining({ kind: 'wait', reason: 'noRoute' }))
+})

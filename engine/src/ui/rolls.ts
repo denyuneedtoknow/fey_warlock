@@ -20,6 +20,11 @@ const hitLabels = { miss: 'Промах', hit: 'Влучання', critical: 'К
 const sectors = { rear: 'Зі спини', side: 'Збоку', front: 'Спереду' }
 const signed = (value: number) => (value < 0 ? '−' : '+') + Math.abs(value)
 
+export function defeatedDescription(roll: Roll) {
+  const options = combatText.defeated
+  return options[(roll.kept - 1) % options.length] + ' · 0 HP'
+}
+
 function formula(spec: RollSpec) {
   const modifier = spec.bonuses.reduce((sum, b) => sum + b.value, 0)
   return spec.count + 'd' + spec.die + (modifier ? ' ' + signed(modifier) : '')
@@ -145,13 +150,21 @@ export function meleeHint(strike: Strike) {
   return `${formula(strike.attack)} · шкода ${formula(strike.damage)}${push}`
 }
 
-export function meleeDescription(event: StrikeEvent, hideDestination = false) {
+export function meleeDescription(event: StrikeEvent, hideDestination = false, enemyProfile?: string) {
   const {
     roll,
     melee: { strike, step },
     pushedTo,
   } = event
   if (step === 'push') return pushedTo ? hideDestination ? 'Ціль відкинуто за межі огляду.' : 'Відкинуто на ' + pushedTo : 'Ціль залишається на місці.'
+  const enemyText = enemyProfile === 'thug' ? combatText.club
+    : enemyProfile === 'cautious_fighter' ? combatText.saber
+    : enemyProfile === 'archer' ? (strike.ranged ? combatText.bow : combatText.enemy_dagger)
+    : undefined
+  if (enemyText) {
+    const options = enemyText[roll.hit ?? 'damage']
+    return options[(roll.kept - 1) % options.length].replace('{damage}', String(roll.total))
+  }
   if (strike.chance) {
     const options = combatText.bite[event.knockedDown ? 'knockdown' : roll.hit ?? 'damage']
     return options[(roll.kept - 1) % options.length].replace('{damage}', String(roll.total))

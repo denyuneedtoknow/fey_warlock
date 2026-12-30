@@ -12,7 +12,7 @@ function occupancy(state: Battle) {
 
 function blocked(cell: Cell, actor: Unit, occupant?: Unit): string | undefined {
   if (cell.blocksMovement) return 'Шлях перекрито перешкодою.'
-  if (occupant && occupant.side !== actor.side) return 'Шлях перекрито ворогом.'
+  if (occupant) return occupant.side === actor.side ? 'Шлях перекрито союзником.' : 'Шлях перекрито ворогом.'
 }
 
 export function reachable(state: Battle): Map<Hex, Hex[]> {
@@ -25,7 +25,7 @@ export function reachable(state: Battle): Map<Hex, Hex[]> {
   const occupied = occupancy(state)
   const seen = new Set([actor.hex])
   // Для героїв кожен крок має однакову ціну. FIFO обробляє позиції
-  // у порядку зростання вартості, включно з проходом крізь союзника.
+  // у порядку зростання вартості, оминаючи відомі зайняті гекси.
   const queue: { cell: Cell; path: Hex[] }[] = [{ cell: cells[actor.hex], path: [] }]
   for (const { cell, path } of queue) {
     if ((path.length + 1) * hexSizeFt > actor.movementFt) break
@@ -35,7 +35,7 @@ export function reachable(state: Battle): Map<Hex, Hex[]> {
       seen.add(next.hex)
       const route = [...path, next.hex]
       queue.push({ cell: next, path: route })
-      if (!occupant) paths.set(next.hex, route)
+      paths.set(next.hex, route)
     }
   }
   return paths
@@ -64,9 +64,6 @@ export function previewMove(state: Battle, actor: Unit, path: Hex[]): Preview {
     if (reason) return { ok: false, reason }
     visited.add(hex)
     previous = next
-  }
-  if (occupied.has(previous.hex)) {
-    return { ok: false, reason: 'Завершити рух на гексі союзника не можна.' }
   }
   return { ok: true, path: [...path], costFt }
 }

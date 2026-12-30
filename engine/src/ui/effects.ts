@@ -11,10 +11,12 @@ type AttackCue = Attack & SightChange & {
   hp?: number
   hiddenSource?: boolean
 }
+type ThornCue = { kind: 'thorns'; targetId: string; to: Hex; damage: number }
 type Sight = string[]
 type SightChange = { sight?: [Sight, Sight] }
 type Action =
   | AttackCue
+  | ThornCue
   | { kind: 'reveal'; sight: [Sight, Sight] }
   | { kind: 'rage'; actorId: string }
   | (Omit<Extract<CombatEvent, { kind: 'mistyStep' }>, 'sight'> & SightChange)
@@ -24,6 +26,8 @@ type Action =
 type Point = { x: number; y: number }
 type Step = Action & { start: number; duration: number }
 
+const stepTime = 85
+const flashTime = 125
 const contact = 150
 const strikeTime = 430
 const rageTime = 300
@@ -54,7 +58,7 @@ function planEffects(events: CombatEvent[], view: View) {
     steps.push({ ...action, start, duration })
     time = Math.max(time, start + duration)
   }
-  for (const event of events) {
+  for (const [eventIndex, event] of events.entries()) {
     if (event.kind === 'strike' && event.melee.sight)
       add({ kind: 'reveal', sight: event.melee.sight }, 0)
     if (event.kind === 'rage') {
@@ -75,11 +79,28 @@ function planEffects(events: CombatEvent[], view: View) {
       continue
     }
     if (event.kind === 'move') {
+      // Після маршруту ядро записує шкоду в порядку кроків. До кінця
+      // ходу зона вже може зникнути через втрату концентрації.
+      const thorns: Extract<CombatEvent, { kind: 'thorns' }>[] = []
+      for (let i = eventIndex + 1; i < events.length; i++) {
+        const next = events[i]
+        if (next.kind === 'move') break
+        if (next.kind === 'thorns' && next.actorId === event.actorId) thorns.push(next)
+      }
       let from = event.from
+      let cursor = time
       place(event.actorId, from)
       for (const [index, to] of event.path.entries()) {
         const sight: SightChange['sight'] = event.sight && [event.sight[index], event.sight[index + 1]]
-        add({ kind: 'step', actorId: event.actorId, from, to, sight }, 85)
+        const hit = thorns[0]?.hex === to ? thorns.shift() : undefined
+        const duration = hit ? stepTime * 2 : stepTime
+        add({ kind: 'step', actorId: event.actorId, from, to, sight }, duration, cursor)
+        cursor += duration
+        // Спалах рухається разом із фішкою, без паузи перед наступним кроком.
+        if (hit && hit.visible !== false) {
+          glimpses.add(event.actorId)
+          add({ kind: 'thorns', targetId: event.actorId, to, damage: hit.roll.total }, flashTime, cursor)
+        }
         from = to
       }
       place(event.actorId, from)
@@ -249,9 +270,6 @@ function drawStrike(g: GameObjects.Graphics, hit: AttackCue, from: Point, to: Po
   }
   if (!hit.damage || elapsed < contact) return
   const progress = (elapsed - contact) / (strikeTime - contact)
-  const flash = Math.pow(Math.cos(progress * Math.PI * 1.5), 2)
-  g.fillStyle(0xff202a, flash * 0.68).fillCircle(to.x, to.y, 24)
-  g.lineStyle(3, 0xff5149, intensity).strokeCircle(to.x, to.y, 25 + 9 * progress)
   for (let i = 0; i < 6; i++) {
     const angle = ((i + 0.5) * Math.PI) / 3
     const vx = Math.cos(angle),
@@ -302,25 +320,25 @@ export class CombatEffects {
     this.layer.lineStyle(3, 0xff382e, pulse).strokeCircle(x, y, 24 * zoom)
   }
 
-  private label(hit: AttackCue, reduced: boolean) {
+  private label(hit: AttackCue | ThornCue, reduced: boolean) {
     const { x, y } = this.positions.get(hit.to)!
-    const source = hit.hiddenSource ? { x, y } : this.positions.get(hit.from)!
+    const source = hit.kind === 'thorns' || hit.hiddenSource ? { x, y } : this.positions.get(hit.from)!
     const shift = source.y < y && Math.abs(source.x - x) < 50 ? Math.sign(x - source.x) * 22 : 0
     const top = y - 40
     const text = this.scene.add
-      .text((x + shift) * this.scale, top * this.scale, hit.damage ? '−' + hit.damage : 'Промах', {
+      .text((x + shift) * this.scale, top * this.scale, hit.damage ? '−' + hit.damage + 'hp' : 'Промах', {
         fontFamily: 'IBM Plex Mono, monospace',
         fontStyle: 'bold',
-        fontSize: hit.damage ? '26px' : '16px',
+        fontSize: hit.damage ? '18px' : '16px',
         resolution: this.scale,
-        color: hit.damage ? '#ff8275' : '#f2dfb4',
+        color: hit.damage ? '#ff554f' : '#f2dfb4',
         stroke: '#120e14',
-        strokeThickness: 5,
+        strokeThickness: 4,
       })
       .setOrigin(0.5)
       .setScale(this.scale)
       .setDepth(3)
-    if (hit.damage && hit.hp !== undefined) this.updateHealth(hit.targetId, hit.hp)
+    if (hit.kind === 'attack' && hit.damage && hit.hp !== undefined) this.updateHealth(hit.targetId, hit.hp)
     this.labels.push({ text, y: top, age: 0, reduced })
   }
 
@@ -364,7 +382,7 @@ export class CombatEffects {
     }
     if (!plan.steps.length) return finish()
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      for (const step of plan.steps) if (step.kind === 'attack') this.label(step, true)
+      for (const step of plan.steps) if (step.kind === 'attack' || step.kind === 'thorns') this.label(step, true)
       return finish()
     }
     for (const [id, hex] of plan.startHexes) this.position(id, this.positions.get(hex)!)
@@ -397,6 +415,7 @@ export class CombatEffects {
     this.layer.clear()
     const before = run.elapsed
     run.elapsed += delta
+    let flash: { hit: AttackCue | ThornCue; age: number } | undefined
     for (const step of run.steps) {
       if (step.start > run.elapsed) break
       if (step.kind === 'reveal') {
@@ -411,6 +430,11 @@ export class CombatEffects {
       }
       if (step.start + step.duration <= before) continue
       const elapsed = Math.min(step.duration, run.elapsed - step.start)
+      if (step.kind === 'thorns') {
+        if (before < step.start) this.label(step, false)
+        flash = { hit: step, age: elapsed }
+        continue
+      }
       if (step.kind === 'rage') {
         this.rage(step.actorId, elapsed / step.duration)
         continue
@@ -450,15 +474,24 @@ export class CombatEffects {
           : { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t })
         if (step.sight && t === 1) this.updateSight(step.sight[1])
       } else {
-        if (before < step.start + contact && elapsed >= contact) {
-          this.label(step, false)
-          if (step.sight) this.updateSight(step.sight[1])
-        }
+        if (before < step.start + contact && elapsed >= contact) this.label(step, false)
+        // Фішка вбитого ворога має залишатися видимою до кінця спалаху.
+        const sightTime = contact + (step.hp === 0 ? flashTime : 0)
+        if (step.sight && before < step.start + sightTime && elapsed >= sightTime)
+          this.updateSight(step.sight[1])
+        if (step.damage && elapsed >= contact) flash = { hit: step, age: elapsed - contact }
         if (step.hiddenSource) continue
         const lunge = step.spell ? 0 : Math.max(0, 1 - Math.abs(elapsed - contact) / contact) * 0.2
         const origin = { x: from.x + (to.x - from.x) * lunge, y: from.y + (to.y - from.y) * lunge }
         this.position(step.attackerId, origin)
         if (elapsed < step.duration) drawStrike(this.layer, step, origin, to, elapsed)
+      }
+    }
+    if (flash && flash.age < flashTime) {
+      const token = this.tokens.get(flash.hit.targetId)
+      if (token?.visible !== false) {
+        const point = token ? { x: token.x / this.scale, y: token.y / this.scale } : this.positions.get(flash.hit.to)!
+        this.layer.fillStyle(0xffffff, 0.95 * (1 - flash.age / flashTime)).fillCircle(point.x, point.y, 23)
       }
     }
     if (run.elapsed >= run.duration) {

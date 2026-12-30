@@ -256,3 +256,21 @@ test.each(['archer', 'cautious_fighter', 'thug'])(
     ])
   },
 )
+
+test('Шип перекриває єдиний вихід у редакторі та бою, Туманний Крок дістає за нього', () => {
+  const map = newMap()
+  place(map, 'B5', 'dionys')
+  place(map, 'C5', 'shyp')
+  place(map, 'L5', 'archer')
+  for (const hex of ['A4', 'B4', 'A5', 'A6', 'B6']) paint(map, hex, 'house')
+  const { content } = openMap(map)
+  expect(overlay(content, map.heroes[0], 'move').size).toBe(0)
+  const rolls = [20, 1, 1]
+  const game = session(content, () => rolls.shift()!)
+  expect(game.view.routes.size).toBe(0)
+  expect(game.view.mistyStep?.targets.has('C5')).toBe(false)
+  expect(game.planMistyStep('D5')).toBeUndefined()
+  expect(game.confirm()).toBeUndefined()
+  expect(game.view.active?.hex).toBe('D5')
+  expect(game.view.participants.find(u => u.profileId === 'shyp')?.hex).toBe('C5')
+})

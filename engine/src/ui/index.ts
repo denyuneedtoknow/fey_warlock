@@ -10,6 +10,7 @@ import {
   rollLog,
   dicePanel,
   blastDescription,
+  defeatedDescription,
 } from './rolls'
 import { session } from '../app'
 import type { CombatEvent, Strike, Content, Hex, Shot, Die, RollMode } from '../contracts'
@@ -26,6 +27,7 @@ function concentrationText(event: Extract<CombatEvent, { kind: 'concentration' }
 }
 
 const waitMessages = {
+  avoidingSpikes: 'стоїть на місці, щоб не поранитися об шипи',
   outOfReach: 'не дістався до цілі для удару',
   lostSight: 'не бачить цілі та не має сліду',
   searching: 'шукає ціль за останньою відомою позицією',
@@ -219,7 +221,11 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
     }
     const zone = get('zone')
     zone.hidden = !app.view.spikes
-    if (app.view.spikes) zone.textContent = 'Концентрація · Ріст Шипів · ' + app.view.spikes.center
+    if (app.view.spikes) {
+      const { casterId, expires, center } = app.view.spikes
+      const left = expires - (participant(casterId).turnNumber ?? 0)
+      zone.textContent = `Концентрація · Ріст Шипів · ${center} · ще ${left} ${left === 1 ? 'хід' : 'ходи'}`
+    }
     const roll = app.view.lastRoll
     const save = get('save')
     const check = app.view.events.filter(e => e.kind === 'concentration').at(-1)
@@ -351,7 +357,7 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
     const { cast, lastRoll } = app.view
     const unit = target(shot)
     log.unshift(
-      `Діоніс · ${spell.name} · ${title} · ${step === 'damage' ? 'Шкода' : 'На влучання'} · ${rollLog(lastRoll!)}${unit.hp ? '' : ' · Вибув'}`,
+      `Діоніс · ${spell.name} · ${title} · ${step === 'damage' ? 'Шкода' : 'На влучання'} · ${rollLog(lastRoll!)}${step === 'damage' && !unit.hp ? ' · ' + defeatedDescription(lastRoll!) : ''}`,
     )
     log.unshift(blastDescription(lastRoll!))
     if (step === 'damage') {
@@ -403,6 +409,13 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
   function report() {
     const messages: string[] = []
     for (const event of app.view.events) {
+      if (event.kind === 'spotSpikes') {
+        if (event.visible !== false) {
+          const result = event.success ? 'Помічає шипи' : 'Не помічає шипів'
+          log.unshift(`${name(event.actorId)} · Уважність · ${rollLog(event.roll)} проти DC ${event.dc} · ${result}`)
+        }
+        continue
+      }
       if (event.kind === 'blast') continue // Опис променя й кидок уже додає roll().
       if (event.kind === 'move' && event.forced) continue
       const hiddenRoute = event.kind === 'move' && participant(event.actorId)?.side === 'enemies' &&
@@ -424,7 +437,8 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
         continue
       }
       if (event.kind === 'thorns') {
-        log.unshift(`${name(event.actorId)} · Шипи · ${event.hex} · ${rollLog(event.roll)} шкоди`)
+        const outcome = event.hp === 0 ? ' · ' + defeatedDescription(event.roll) : ''
+        log.unshift(`${name(event.actorId)} · Шипи · ${event.hex} · ${rollLog(event.roll)} шкоди${outcome}`)
         messages.push(`${name(event.actorId)} · Шипи · −${event.roll.total} HP`)
       } else if (event.kind === 'concentration') {
         log.unshift(concentrationText(event))
@@ -441,9 +455,13 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
         const prefix = (strike.fromShadow ? 'Удар з тіні · ' : '') + technique
         const label = prefix + strike.name + (strike.ranged && strike.reaction ? ' · ' + strike.to : '')
         const who = name(strike.attackerId) + ' → ' + name(strike.targetId)
-        const result = meleeDescription(event, !!event.pushedTo && !participant(strike.targetId).visibleToHeroes)
-        const outcome = step === 'damage' && !event.hp ? ' · 0 HP' : ''
-        const description = event.roll.hit && !strike.chance ? '' : ' · ' + result
+        const attacker = participant(strike.attackerId)
+        const result = meleeDescription(event, !!event.pushedTo && !participant(strike.targetId).visibleToHeroes,
+          attacker.side === 'enemies' ? attacker.profileId : undefined)
+        const outcome = step === 'damage' && !event.hp
+          ? ' · ' + (participant(strike.targetId).side === 'enemies' ? defeatedDescription(event.roll) : '0 HP')
+          : ''
+        const description = event.roll.hit && !strike.chance && attacker.side !== 'enemies' ? '' : ' · ' + result
         log.unshift(`${who} · ${label} · ${rollLog(event.roll)}${description}${outcome}`)
         if (participant(strike.attackerId).side === 'enemies' && event.roll.hit !== 'hit') {
           messages.push(`${prefix}${who} · ${result}${outcome}`)

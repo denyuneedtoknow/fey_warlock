@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import type { GameObjects, Scene } from 'phaser'
 import { session, view } from '../../src/app'
-import { apply, createBattle } from '../../src/core'
+import { apply, createBattle, resolveRoll } from '../../src/core'
 import { loadContent } from '../../src/content'
 import { BoardEvents, CombatEffects, healthBar } from '../../src/ui/effects'
 
@@ -230,11 +230,14 @@ test.each([false, true])('удар після Ривка, зміна HP й зн�
     expect(health).not.toHaveBeenCalled()
     expect(text).not.toHaveBeenCalled()
     fx.update(165)
-    expect(layer.fillStyle).toHaveBeenCalledWith(0xff202a, expect.any(Number))
+    expect(layer.fillStyle).toHaveBeenCalledWith(0xffffff, expect.any(Number))
+    layer.fillStyle.mockClear()
+    fx.update(170)
+    expect(layer.fillStyle).not.toHaveBeenCalledWith(0xffffff, expect.any(Number))
   } else expect(layer.fillCircle).not.toHaveBeenCalled()
   expect(health).toHaveBeenCalledWith('shyp_1', 16)
   expect(text).toHaveBeenCalledTimes(1)
-  expect(text.mock.calls[0]).toContain('−6')
+  expect(text.mock.calls[0]).toContain('−6hp')
   fx.update(680)
   if (!reduced) expect(label.setAlpha.mock.calls.at(-1)![0]).toBeLessThan(1)
   expect(label.destroy).not.toHaveBeenCalled()
@@ -377,4 +380,49 @@ test('Туманний Крок зникає на старті й з’явля�
   fx.update(plan.duration / 4)
   expect(token.setAlpha).toHaveBeenLastCalledWith(1)
   expect(finish).toHaveBeenCalledOnce()
+})
+
+test.each([false, true])('кожен видимий крок у шипах показує окрему шкоду, зменшений рух %s', reduced => {
+  vi.stubGlobal('matchMedia', () => ({ matches: reduced }))
+  const { view } = gameWith(20, 1, 1, 1, 1)
+  const actorId = 'thug_1'
+  const roll = resolveRoll({ die: 4, count: 2, mode: 'normal', bonuses: [] }, [2, 2])
+  // Зона вже зникла в кінцевому стані. На F5 ворог ще був прихований.
+  const plan = new BoardEvents().take({
+    ...view,
+    events: [
+      { kind: 'move', actorId, from: 'E5', path: ['F5', 'G5', 'H5', 'I5'] },
+      { kind: 'thorns', actorId, hex: 'F5', roll, hp: 10, visible: false },
+      { kind: 'thorns', actorId, hex: 'G5', roll, hp: 8 },
+      { kind: 'thorns', actorId, hex: 'H5', roll: resolveRoll(roll, [2, 3]), hp: 3 },
+    ],
+  }, false)!
+  expect(plan.steps.filter(s => s.kind === 'step').map(s => s.duration)).toEqual([170, 170, 170, 85])
+  const layer = brush()
+  const label = {
+    setDepth: vi.fn().mockReturnThis(), setOrigin: vi.fn().mockReturnThis(),
+    setScale: vi.fn().mockReturnThis(), setAlpha: vi.fn(), destroy: vi.fn(),
+  }
+  const text = vi.fn(() => label)
+  const scene = { add: { graphics: () => layer, text } } as unknown as Scene
+  const points = new Map(['E5', 'F5', 'G5', 'H5', 'I5'].map((hex, i) => [hex, { x: i * 70, y: 100 }]))
+  const token = { x: 0, y: 0, setPosition(x: number, y: number) { this.x = x; this.y = y } }
+  const fx = new CombatEffects(scene, points, new Map([[actorId, token as unknown as GameObjects.Container]]), 1, vi.fn())
+  fx.play(plan, true, vi.fn())
+  if (!reduced) {
+    fx.update(330)
+    expect(text).not.toHaveBeenCalled()
+    expect(layer.fillCircle).not.toHaveBeenCalled()
+    fx.update(20)
+    expect(text).toHaveBeenCalledTimes(1)
+    expect(layer.fillCircle).toHaveBeenLastCalledWith(token.x, 100, 23)
+    expect(token.x).toBeGreaterThan(140)
+    fx.update(170)
+    expect(layer.fillCircle).toHaveBeenCalledTimes(2)
+  } else expect(layer.fillCircle).not.toHaveBeenCalled()
+  expect(text).toHaveBeenCalledTimes(2)
+  expect(text).toHaveBeenCalledWith(140, 60, '−4hp', expect.objectContaining({ color: '#ff554f' }))
+  expect(text).toHaveBeenCalledWith(210, 60, '−5hp', expect.objectContaining({ color: '#ff554f' }))
+  fx.update(1000)
+  expect(label.destroy).toHaveBeenCalledTimes(2)
 })

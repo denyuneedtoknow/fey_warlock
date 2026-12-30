@@ -21,7 +21,7 @@
   "proficientSkills": [],
   "behavior": "rush",
   "inventory": {
-    "equipped": {"weapon": "rumble"},
+    "equipped": {"weapon": "club"},
     "backpack": {}
   },
   "features": {
@@ -41,7 +41,7 @@
   "attacks": [
     {
       "id": "melee",
-      "requiresItem": "rumble",
+      "requiresItem": "club",
       "kind": "melee",
       "rangeFt": 5,
       "toHit": 4,

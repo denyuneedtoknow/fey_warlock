@@ -1,5 +1,6 @@
 import { onField, type Battle, type Hex, type Unit } from '../../contracts'
 import { distance, visibleAcross } from '../board/hex'
+import { canSee } from '../board/navigation'
 
 export function growthInfo(state: Battle) {
   const { activeId, content } = state
@@ -14,7 +15,7 @@ export function growthInfo(state: Battle) {
   let blocked: string | undefined
   if (state.cast || state.melee || state.retreatCheck) blocked = 'Спершу завершіть поточну дію.'
   else if (!actor.actionAvailable) blocked = 'Дію витрачено.'
-  else if (!actor.bonusActionAvailable) blocked = 'Цього ходу вже застосовано Туманний Крок.'
+  else if (actor.slotSpentThisTurn) blocked = 'Цього ходу вже витрачено слот Пакту.'
   else if (slots < spell.slotCost) blocked = 'Бракує слотів Пакту.'
   else if (requiresItem && !Object.values(profile.inventory.equipped).includes(requiresItem))
     blocked = 'Потрібна Печатка Пакту.'
@@ -34,8 +35,13 @@ export function growthInfo(state: Battle) {
 export function grow(state: Battle, actor: Unit, center: Hex) {
   const spell = state.content.profiles[actor.profileId].actions!.spike_growth!
   const hexes = growthInfo(state)!.targets.get(center)!
-  state.spikes = { center, hexes, casterId: actor.instanceId, expires: (actor.turnNumber ?? 0) + spell.enemyPhases }
+  const awareness: NonNullable<Battle['spikes']>['awareness'] = {}
+  for (const enemy of Object.values(state.units)) {
+    if (enemy.side !== 'enemies' || !onField(enemy)) continue
+    awareness[enemy.instanceId] = hexes.some(hex => canSee(state, enemy.hex, hex)) ? 'known' : 'unknown'
+  }
+  state.spikes = { center, hexes, casterId: actor.instanceId, expires: (actor.turnNumber ?? 0) + spell.enemyPhases, awareness }
   actor.actionAvailable = false
-  actor.grewSpikes = true
+  actor.slotSpentThisTurn = true
   actor.slotsUsed = (actor.slotsUsed ?? 0) + spell.slotCost
 }

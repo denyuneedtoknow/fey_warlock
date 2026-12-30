@@ -136,11 +136,8 @@ export function apply(state: Battle, command: Command, rollDie?: RollDie): Resul
       break
     }
     case 'move': {
-      // Лише після підтвердження враховуємо прихованого ворога. Якщо перед
-      // ним стоїть союзник, зупиняємося на останньому вільному гексі.
-      const enemies = Object.values(next.units).filter((u) => u.side === 'enemies' && onField(u))
-      const blocked = plan.path.findIndex((hex) => enemies.some((u) => u.hex === hex))
-      next.travel = blocked < 0 ? plan.path : affordablePath(next, actor, plan.path.slice(0, blocked))
+      // Приховані вороги блокують крок лише після підтвердження маршруту.
+      next.travel = affordablePath(next, actor, plan.path)
       if (!next.travel.length)
         return { ok: false, state, reason: 'Шлях перекрито. Перевірте напрямок погляду.' }
       break

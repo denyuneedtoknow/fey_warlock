@@ -1,7 +1,7 @@
 import { recordEvent } from '../board/sight'
 import { onField, type Battle, type Hex, type Unit } from '../../contracts'
 import { distance, visibleAcross } from '../board/hex'
-import { canSee, destinations } from '../board/navigation'
+import { canSee, destinations, occupiedHexes } from '../board/navigation'
 import { fleeing } from './assassin'
 import { heroes } from './targets'
 
@@ -40,11 +40,7 @@ export function searchPath(state: Battle, actor: Unit): Hex[] {
   if (!actor.search) return []
   const { cells } = state.content
   const options = [...destinations(state, actor)]
-  const allies = new Set(
-    Object.values(state.units)
-      .filter((u) => u.side === actor.side && onField(u))
-      .map((u) => u.hex),
-  )
+  const allies = occupiedHexes(state, actor.side)
   for (const hero of heroes(state, actor)) {
     const last = actor.lastSeen?.[hero.instanceId]
     if (!last || last === actor.hex) continue

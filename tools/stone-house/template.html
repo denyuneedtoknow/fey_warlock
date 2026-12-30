@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="uk">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Кам’яниця · Fey Warlock</title>
+<style>
+  * { box-sizing: border-box }
+  body { background:#0d1519; color:#f6edd9; font:16px/1.45 system-ui,sans-serif; margin:0 }
+  main { width:min(1080px,94%); margin:18px auto }
+  [hidden] { display:none!important }
+  header, nav, #bays, footer { display:flex; align-items:center; flex-wrap:wrap; gap:10px }
+  header, footer { justify-content:space-between }
+  h1 { font: bold 32px Georgia,serif; margin:4px 0 10px }
+  small { color:#e2c588; font-weight:700; letter-spacing:.18em }
+  button,select { background:#1a282e; border:1px solid #4c626a; border-radius:5px; padding:9px 14px; font:inherit; color:inherit; cursor:pointer }
+  button:hover,select:hover,button[aria-pressed=true] { border-color:#e6c885; color:#ffda92 }
+  button:disabled { opacity:.4; cursor:default }
+  output { color:#8dd8bf; min-width:4em; text-align:center; font-weight:bold }
+  #scene { display:grid; place-items:center; height:clamp(300px,53vh,580px); background:radial-gradient(ellipse,#354549,#172228); border:1px solid #536469; border-radius:6px; margin:12px 0 20px; overflow:auto }
+  canvas { display:block; max-width:100%; max-height:clamp(298px,53vh - 2px,578px); width:auto; height:auto }
+  #bays { margin:12px 0 20px }
+  label { color:#acc0c2; display:grid; gap:5px; flex:1; font-size:14px }
+  select { color:#f4e7cc; min-width:95px; padding:9px }
+  p { margin:0; color:#b6c8c9 }
+  .top { margin-bottom:14px; border-bottom:1px solid #3d4846; padding-bottom:8px }
+  .top nav { gap:0 }
+  .top a { color:#abbabb; font-weight:600; text-decoration:none; padding:8px 14px; border-bottom:2px solid transparent }
+  .top a[aria-current] { color:#efcc86; border-color:currentColor }
+  #city { background:#101c21; border:1px solid #48595b; border-radius:6px; margin:12px 0; padding:6px }
+  #board { margin:auto; width:100%; height:auto; max-height:none; max-width:max(560px,calc((100vh - 230px) * 1.6477)) }
+  #modes { gap:6px }
+  #modes button { min-width:78px; font-weight:600 }
+  #modes button[aria-pressed=true] { background:#e2c588; color:#162023 }
+  #comparison label { display:flex; align-items:center; flex:none; gap:8px; font-size:15px; cursor:pointer }
+  #comparison input { accent-color:#e2c588; width:18px; height:18px }
+  #comparison footer { font-size:15px }
+  #comparison footer p { color:#9caeae }
+  #stats { font-weight:600 }
+  @media(max-width:620px){#modes{width:100%}#modes button{min-width:0;flex:auto}#board{max-width:100%}}
+  @media(max-width:720px){main{margin:16px auto}h1{font-size:26px}button{font-size:14px;padding:8px}}
+</style>
+<main>
+  <header class="top">
+    <div><small>FEY WARLOCK</small><h1 id="title">Масштаб забудови</h1></div>
+    <nav aria-label="Перегляд кам’яниці">
+      <a href="#map" aria-current="page">На мапі</a>
+      <a href="#facade">Конструктор фасаду</a>
+    </nav>
+  </header>
+  <section id="comparison">
+    <header>
+      <select id="location" aria-label="Мапа"></select>
+      <nav id="modes" aria-label="Розмір будинку в гексах">
+        <button data-width="0">Як у грі</button>
+        <button data-width="1">1 × 1</button>
+        <button data-width="2" aria-pressed="true">2 × 1</button>
+        <button data-width="3">3 × 2</button>
+      </nav>
+      <label><input id="outline" type="checkbox">Зайняті гекси</label>
+    </header>
+    <div id="city">
+      <canvas id="board" role="img" aria-label="Забудова на бойовій мапі"></canvas>
+    </div>
+    <footer>
+      <output id="stats"></output>
+      <p>Пробна розстановка · зміни не зберігаються</p>
+    </footer>
+  </section>
+  <section id="facade" hidden>
+  <header>
+    <nav aria-label="Довжина фасаду">
+      <button id="minus" aria-label="Забрати секцію">−</button>
+      <output id="size"></output>
+      <button id="plus" aria-label="Додати секцію">+</button>
+      <button id="scale" aria-pressed="false">На гексах</button>
+    </nav>
+  </header>
+  <div id="scene"><canvas id="house" role="img" aria-label="Попередній перегляд кам’яниці"></canvas></div>
+  <nav aria-label="Варіанти фасаду">
+    <button id="original">Оригінал</button>
+    <button id="shop">Крамниця</button>
+    <button id="inn">Таверна</button>
+  </nav>
+  <div id="bays"></div>
+  <footer>
+    <p>Вибери наповнення кожної секції зліва направо.</p>
+    <button id="mirror">Зворотний порядок</button>
+  </footer>
+  </section>
+</main>
+<script>
+  const byId = id => document.getElementById(id)
+  const canvas = byId('house')
+  const ctx = canvas.getContext('2d')
+  const names = { window:'Вікно', door:'Двері', wall:'Стіна' }
+  const parts = {}
+  const presets = {
+    original: ['window','door','wall'],
+    shop: ['door','window','window','wall'],
+    inn: ['window','wall','door','window','window','wall'],
+  }
+  let layout = [...presets.original]
+  let mapScale = false
+  function switchView() {
+    const facade = location.hash === '#facade'
+    byId('comparison').hidden = facade
+    byId('facade').hidden = !facade
+    byId('title').textContent = facade ? 'Кам’яниця Невервінтера' : 'Масштаб забудови'
+    for (const link of document.querySelectorAll('.top a')) {
+      if (link.hash === (facade ? '#facade' : '#map')) link.setAttribute('aria-current','page')
+      else link.removeAttribute('aria-current')
+    }
+  }
+  window.addEventListener('hashchange', switchView)
+  switchView()
+
+  // Показуємо два зайняті ряди й сусідні гекси в логічних координатах поля.
+  function drawGrid(pitch) {
+    const art = document.createElement('canvas')
+    art.width = canvas.width
+    art.height = canvas.height
+    art.getContext('2d').drawImage(canvas,0,0)
+    const radius = pitch / Math.sqrt(3)
+    canvas.width += pitch * 2
+    canvas.height = Math.ceil(radius * 6.6)
+    const base = radius * 4.05
+    const pixels = new Path2D()
+    for (let i = 0; i < 6; i++) {
+      const angle = i * Math.PI / 3
+      pixels.lineTo(radius * Math.sin(angle), -radius * Math.cos(angle))
+    }
+    pixels.closePath()
+    for (const overlay of [false, true]) {
+      if (overlay) ctx.drawImage(art,pitch,Math.round(base + radius * .75 - 980))
+      for (let row = -2; row <= 1; row++) {
+        for (let i = -1; i <= layout.length; i++) {
+          const occupied = (row === 0 || row === -1) && i >= 0 && i < layout.length
+          if (overlay && !occupied) continue
+          ctx.save()
+          ctx.translate(parts.left.width + pitch * (1.5 + i + Math.abs(row % 2) / 2), base + row * radius * 1.5)
+          ctx.lineWidth = 5
+          if (!overlay) {
+            ctx.fillStyle = '#202b31'
+            ctx.fill(pixels)
+          }
+          ctx.strokeStyle = overlay ? '#ffdc88cc' : '#556268'
+          ctx.stroke(pixels)
+          ctx.restore()
+        }
+      }
+    }
+  }
+
+  function render() {
+    const pitch = parts.wall.width
+    const n = layout.length
+    const split = parts.roof_left.width + pitch
+    canvas.width = split + parts.roof_right.width + (n - 3) * pitch
+    canvas.height = parts.roof_left.height + parts.wall.height
+    ctx.drawImage(parts.roof_left, 0, 0)
+    ctx.drawImage(parts.roof_middle, parts.roof_left.width, 0)
+    // Змінюємо місце стику в кожному ряді черепиці, щоб уникнути прямого шва.
+    const joins = [[0,64],[180,55],[230,86],[276,1],[328,86],[377,97],[437,143],[484,99],[541,131]]
+    for (let i = 0; i < n - 3; i++) {
+      const x = split + i * pitch
+      ctx.drawImage(parts.roof_middle, x, 0)
+      for (const [j,[y,width]] of joins.entries()) {
+        const height = (joins[j+1]?.[0] ?? parts.roof_middle.height) - y
+        ctx.clearRect(x,y,width,height)
+        ctx.drawImage(parts.roof_right,0,y,width,height,x,y,width,height)
+      }
+    }
+    ctx.drawImage(parts.roof_right,canvas.width - parts.roof_right.width,0)
+    let x = 0
+    for (const part of ['left', ...layout, 'right']) {
+      ctx.drawImage(parts[part], x, parts.roof_left.height)
+      x += parts[part].width
+    }
+    if (mapScale) drawGrid(pitch)
+    canvas.style.width = mapScale ? (canvas.width * Math.sqrt(3) * 40 / pitch) + 'px' : ''
+    canvas.setAttribute('aria-label',layout.map(key => names[key]).join(', '))
+    byId('size').textContent = n + ' × 2'
+    byId('minus').disabled = n <= 3
+    byId('plus').disabled = n >= 10
+    byId('scale').setAttribute('aria-pressed', mapScale)
+  }
+
+  function refresh() {
+    byId('bays').replaceChildren(...layout.map((key, i) => {
+      const label = document.createElement('label')
+      label.textContent = 'Секція ' + (i+1)
+      const select = document.createElement('select')
+      for (const [id,name] of Object.entries(names)) select.add(new Option(name,id))
+      select.value = key
+      select.onchange = () => { layout[i] = select.value; render() }
+      label.append(select)
+      return label
+    }))
+    render()
+  }
+
+  window.addEventListener('load', () => {
+    for (const key of ['left','right','roof_left','roof_middle','roof_right',...Object.keys(names)]) {
+      const image = byId('part-' + key)
+      if (!image?.naturalWidth) {
+        byId('scene').textContent = 'Не вдалося прочитати ' + key + '.png. Відкрий повну копію HTML-файлу.'
+        return
+      }
+      parts[key] = image
+    }
+    for (const [id,preset] of Object.entries(presets)) {
+      byId(id).onclick = () => { layout = [...preset]; refresh() }
+    }
+    byId('minus').onclick = () => { layout.pop(); refresh() }
+    byId('plus').onclick = () => { layout.push('wall'); refresh() }
+    byId('mirror').onclick = () => { layout.reverse(); refresh() }
+    byId('scale').onclick = () => { mapScale = !mapScale; render() }
+    refresh()
+  })
+</script>
+<div hidden id="embedded-parts">
+<!-- images -->
+</div>
+<script>
+/* map-script */
+</script>
+</html>

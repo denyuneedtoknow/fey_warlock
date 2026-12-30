@@ -16,7 +16,7 @@ function field(profile = 'thug', center = 'F5') {
   const hexes = Object.values(content.cells)
     .filter(cell => distance(cell, content.cells[center]) <= 2)
     .map(cell => cell.hex)
-  state.spikes = { center, hexes, casterId: 'dionys_1', expires: 3 }
+  state.spikes = { center, hexes, casterId: 'dionys_1', expires: 3, awareness: { [instanceId]: 'known' } }
   return { state, actor: state.units[instanceId], hexes }
 }
 

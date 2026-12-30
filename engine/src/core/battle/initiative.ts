@@ -38,7 +38,7 @@ export function advance(state: Battle): Battle {
     units[actorId] = {
       ...unit,
       turnNumber,
-      grewSpikes: false,
+      slotSpentThisTurn: false,
       scentedEnemies: undefined,
       dashed: false,
       movementFt: content.profiles[unit.profileId].speedFt,

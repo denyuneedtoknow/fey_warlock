@@ -37,9 +37,9 @@
     "rope": {"name": "Мотузка"},
     "torch": {"name": "Факел"},
     "incense": {"name": "Ладан"},
-    "rumble": {"name": "Гуркіт", "visibleName": "Довбня"},
-    "wave": {"name": "Хвиля", "visibleName": "Шабля"},
-    "gull": {"name": "Чайка", "visibleName": "Лук"},
-    "fang": {"name": "Ікло", "visibleName": "Кинджал"}
+    "club": {"name": "Довбня", "visibleName": "Довбня"},
+    "saber": {"name": "Шабля", "visibleName": "Шабля"},
+    "bow": {"name": "Лук", "visibleName": "Лук"},
+    "dagger": {"name": "Кинджал", "visibleName": "Кинджал"}
   }
 }

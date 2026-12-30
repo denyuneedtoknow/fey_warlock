@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
-import { session } from '../../src/app'
+import { BoardEvents } from '../../src/ui/effects'
+import { session, view } from '../../src/app'
 import { apply, createBattle } from '../../src/core'
 import { advance } from '../../src/core/battle/initiative'
 import { checkConcentration, pushThrough } from '../../src/core/combat/hazards'
@@ -17,7 +18,7 @@ function arena(enemy = 'J5') {
 const cast = { type: 'growth' as const, actorId: 'dionys_1', target: 'F5', attemptId: 1, revision: 0 }
 const nextRound = (state: ReturnType<typeof createBattle>) => advance(advance(advance(state)))
 
-test('зона, заміна, вичерпання слотів і два наступні ходи Діоніса', () => {
+test('зона, заміна, вичерпання слотів і три наступні ходи Діоніса', () => {
   const start = createBattle(arena(), [20, 1, 10])
   expect(growthInfo(start)?.targets.get('F5')).toHaveLength(19)
   expect(apply(start, { ...cast, target: 'Z9' }).ok).toBe(false)
@@ -28,6 +29,9 @@ test('зона, заміна, вичерпання слотів і два нас
   expect(apply(first, { ...cast, revision: 1 }).ok).toBe(false)
   const round2 = nextRound(first)
   expect(round2.spikes?.center).toBe('F5')
+  const last = nextRound(round2)
+  expect(last.spikes?.center).toBe('F5')
+  expect(nextRound(last).spikes).toBeUndefined()
   const second = apply(round2, { ...cast, revision: 1, target: 'H5' }).state
   expect(second.spikes?.center).toBe('H5')
   expect(second.spikes?.hexes).not.toContain('D5')
@@ -35,16 +39,61 @@ test('зона, заміна, вичерпання слотів і два нас
   expect(round3.spikes?.center).toBe('H5')
   expect(growthInfo(round3)?.slots).toBe(0)
   expect(apply(round3, { ...cast, revision: 2 }).ok).toBe(false)
-  expect(nextRound(round3).spikes).toBeUndefined()
+  const round4 = nextRound(round3)
+  expect(round4.spikes?.center).toBe('H5')
+  expect(nextRound(round4).spikes).toBeUndefined()
 })
 
-test('Туманний Крок і Ріст Шипів виключають один одного в обох порядках', () => {
+test.each(['growth', 'mistyStep'])('Крок і шипи за один хід, перша дія — %s', first => {
   const start = createBattle(arena(), [20, 1, 10])
   const step = { ...cast, type: 'mistyStep' as const, target: 'C5' }
-  const stepped = apply(start, step).state
-  expect(stepped.units.dionys_1.hex).toBe('C5')
-  expect(apply(stepped, { ...cast, revision: 1 }).ok).toBe(false)
-  expect(apply(apply(start, cast).state, { ...step, revision: 1 }).ok).toBe(false)
+  const growthFirst = first === 'growth'
+  const middle = apply(start, growthFirst ? cast : step).state
+  expect(middle.units.dionys_1).toMatchObject({
+    actionAvailable: !growthFirst, bonusActionAvailable: growthFirst, slotSpentThisTurn: growthFirst,
+  })
+  const result = apply(middle, { ...(growthFirst ? step : cast), revision: 1 })
+  expect(result.ok).toBe(true)
+  expect(result.state.units.dionys_1).toMatchObject({
+    hex: 'C5', movementFt: 30, slotsUsed: 1, mistyStepsUsed: 1,
+    actionAvailable: false, bonusActionAvailable: false, slotSpentThisTurn: true,
+  })
+  expect(result.state.spikes).toMatchObject({ center: 'F5', expires: 4 })
+  expect(apply(result.state, { ...step, revision: 2 }).ok).toBe(false)
+  expect(apply(result.state, { ...cast, revision: 2 }).ok).toBe(false)
+})
+
+test('навіть із додатковою дією другий слот доступний лише наступного ходу', () => {
+  const first = apply(createBattle(arena(), [20, 1, 10]), cast).state
+  first.units.dionys_1.actionAvailable = true
+  expect(apply(first, { ...cast, revision: 1 })).toMatchObject({
+    ok: false, reason: 'Цього ходу вже витрачено слот Пакту.',
+  })
+  expect(apply(nextRound(first), { ...cast, revision: 1 }).ok).toBe(true)
+})
+
+test.each([false, true])('після провокації Головоріз іде крізь шипи лише якщо Шип відійшов — %s', retreat => {
+  const map = newMap()
+  place(map, 'B5', 'dionys')
+  place(map, 'H5', 'shyp')
+  place(map, 'I5', 'thug')
+  const rolls = [20, 14, 1]
+  const game = session(openMap(map).content, () => rolls.shift() ?? 1)
+  expect(game.growth('F5')).toBeUndefined()
+  game.endTurn()
+  expect(game.distract('thug_1')).toBeUndefined()
+  if (retreat) {
+    expect(game.plan('F5')).toBeUndefined()
+    expect(game.confirm()).toBeUndefined()
+    expect(game.view.events).toContainEqual(expect.objectContaining({
+      kind: 'strike', melee: expect.objectContaining({ strike: expect.objectContaining({ reaction: true }) }),
+    }))
+  }
+  game.endTurn()
+  expect(game.view.events.flatMap(e => e.kind === 'thorns' ? [e.hex] : [])).toEqual(retreat ? ['H5', 'G5'] : [])
+  expect(game.view.events.find(e => e.kind === 'strike')).toMatchObject({
+    melee: { strike: { from: retreat ? 'G5' : 'I5', targetId: 'shyp_1' } },
+  })
 })
 
 test.each([6, 7])('після удару Головоріза концентрація на d20 = %i враховує перстень', face => {
@@ -93,6 +142,11 @@ test('наказ руху через шипи витрачає 15 футів, с
     expect(next.events.find(e => e.kind === 'move')).toMatchObject(
       hp === 2 ? { costFt: 10, path: ['H5'] } : { costFt: 15, path: ['H5','H4'] },
     )
+    const plan = new BoardEvents().take(view(next), false)!
+    const hits = plan.steps.filter(s => s.kind === 'thorns')
+    expect(hits.map(s => [s.to, s.start, s.damage])).toEqual(
+      hp === 2 ? [['H5', 170, 2]] : [['H5', 170, 2], ['H4', 340, 2]],
+    )
     expect(!!next.victory).toBe(hp === 2)
     expect(next.events.filter(e => e.kind === 'thorns')).toHaveLength(hp === 2 ? 1 : 2)
   }
@@ -109,7 +163,11 @@ test('Укус відкидає ворога в шипи, смертельний
   game.meleeRoll()
   game.meleeRoll()
   expect(game.view.events.find(e => e.kind === 'move')).toMatchObject({ forced: true, path: ['D7'] })
-  expect(game.view.events.find(e => e.kind === 'thorns')).toMatchObject({ hex: 'D7', roll: { total: 8 } })
+  expect(game.view.events.find(e => e.kind === 'thorns')).toMatchObject({ hex: 'D7', hp: 0, roll: { total: 8 } })
+  expect(new BoardEvents().take(game.view, false)!.steps).toMatchObject([
+    { kind: 'step', to: 'D7', duration: 170 },
+    { kind: 'thorns', to: 'D7', damage: 8, start: 170 },
+  ])
   expect(game.view.victory).toBe(true)
   expect(rolls).toEqual([])
 })

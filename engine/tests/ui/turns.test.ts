@@ -3,6 +3,7 @@ import { expect, test, vi, afterEach, beforeEach } from 'vitest'
 import type { View } from '../../src/app'
 import { loadContent } from '../../src/content'
 import { mount } from '../../src/ui'
+import { newMap, openMap, paint, place } from '../../src/editor/model'
 
 beforeEach(() => vi.stubGlobal('matchMedia', () => ({ matches: true })))
 afterEach(() => vi.unstubAllGlobals())
@@ -212,7 +213,7 @@ test('копія журналу показує шкоду перед Люттю 
     expect(damage).toBeGreaterThan(0)
     expect(rage).toBeGreaterThan(damage)
     expect(lines.filter((s) => s.includes(reason))).toHaveLength(1)
-    expect(lines.findIndex((s) => s.includes(reason))).toBeLessThan(lines.findIndex((s) => s.includes('Вибув')))
+    expect(lines.findIndex((s) => s.includes(reason))).toBeLessThan(lines.findIndex((s) => s.includes('0 HP')))
   } finally {
     write.mockRestore()
     random.mockRestore()
@@ -392,7 +393,7 @@ test('перемога відкриває журнал після останнь
     const lines = write.mock.calls[0][0].split('\n')
     expect(lines[0]).toContain(data.name)
     expect(lines.slice(1)).toEqual([...entries].reverse())
-    expect(lines.some((line) => line.includes('Шкода') && line.includes('Вибув'))).toBe(true)
+    expect(lines.some((line) => line.includes('Шкода') && line.includes('0 HP'))).toBe(true)
     expect(root.querySelector('[data-click=copyLog]')?.textContent).toContain('Скопійовано')
     click('close')
     click('log')
@@ -690,11 +691,94 @@ test('Ріст Шипів показує межі, скасовується бе
     expect(slots().querySelectorAll('.pact-gem')).toHaveLength(2)
     expect(view().active?.actionAvailable).toBe(false)
     expect(button('growth').disabled).toBe(true)
+    expect(button('mistyStep').disabled).toBe(false)
+    button('mistyStep').click()
+    board.pick('C5')
+    button('confirm').click()
+    expect(view().active?.hex).toBe('C5')
+    expect(view().spikes?.hexes).toEqual(area)
+    expect(slots().textContent).toContain('1/2')
     expect(button('mistyStep').disabled).toBe(true)
-    expect(root.querySelector('#zone')?.textContent).toContain('Концентрація')
+    expect(root.querySelector('#zone')?.textContent).toContain('Концентрація · Ріст Шипів · D5 · ще 3 ходи')
   } finally {
     unmount()
     random.mockRestore()
+    root.remove()
+  }
+})
+
+test.each([false, true])('журнал показує перевірку шипів лише для видимого ворога, невидимість = %s', invisible => {
+  const map = newMap()
+  place(map, 'B5', 'dionys')
+  place(map, 'B7', 'shyp')
+  const thug = place(map, 'J5', 'thug')!
+  thug.invisible = invisible
+  thug.orders = [{ turn: 1, action: 'move', hex: 'B6' }]
+  for (const hex of ['I4', 'I5', 'I6']) paint(map, hex, 'house')
+  const root = document.createElement('div')
+  document.body.append(root)
+  const random = vi.spyOn(Math, 'random').mockReturnValue(0.1)
+    .mockReturnValueOnce(0.99).mockReturnValueOnce(0.01).mockReturnValueOnce(0.6)
+  const unmount = mountFight(root, openMap(map).content)
+  const click = (id: string) => root.querySelector<HTMLButtonElement>(`[data-click="${id}"]`)!.click()
+  try {
+    click('growth')
+    board.pick('F5')
+    click('confirm')
+    click('end')
+    const view = board.draw.mock.calls.at(-1)![0] as View
+    expect(view.events.find(e => e.kind === 'spotSpikes')).toMatchObject({ success: false })
+    click('log')
+    const log = root.querySelector('.journal-entries')!.textContent!
+    if (invisible) {
+      expect(log).not.toMatch(/Уважність|Головоріз|Не помічає|G7/)
+      expect(log).toContain('Потаємні переміщення')
+    } else {
+      expect(log).toMatch(/Головоріз · Уважність · 1d20.*проти DC 14 · Не помічає шипів/)
+      expect(log).toContain('Шипи · G7')
+      expect(log).toContain('стоїть на місці, щоб не поранитися об шипи')
+    }
+  } finally {
+    random.mockRestore()
+    unmount()
+    root.remove()
+  }
+})
+
+test.each([false, true])('вибуття від шипів у журналі залежить від видимості ворога, невидимість = %s', invisible => {
+  const map = newMap()
+  place(map, 'B5', 'dionys')
+  place(map, 'B7', 'shyp')
+  const thug = place(map, 'J5', 'thug')!
+  thug.invisible = invisible
+  thug.orders = [{ turn: 1, action: 'move', hex: 'B6' }]
+  for (const hex of ['I4', 'I5', 'I6']) paint(map, hex, 'house')
+  const content = openMap(map).content
+  content.profiles.thug.maxHp = 2
+  const root = document.createElement('div')
+  document.body.append(root)
+  const random = vi.spyOn(Math, 'random').mockReturnValue(0.1)
+    .mockReturnValueOnce(0.99).mockReturnValueOnce(0.01).mockReturnValueOnce(0.6)
+  const unmount = mountFight(root, content)
+  const click = (id: string) => root.querySelector<HTMLButtonElement>(`[data-click="${id}"]`)!.click()
+  try {
+    click('growth')
+    board.pick('F5')
+    click('confirm')
+    click('end')
+    const view = board.draw.mock.calls.at(-1)![0] as View
+    expect(view.events.find(e => e.kind === 'thorns')).toMatchObject({ hp: 0 })
+    const log = root.querySelector('.journal-entries')!.textContent!
+    if (invisible) {
+      expect(log).not.toMatch(/Головоріз|Шипи · G7|0 HP/)
+    } else {
+      expect(log).toMatch(/Головоріз · Шипи · G7.*0 HP/)
+      expect(log).toMatch(/обливається кров’ю|хрипить|кривавий слід/)
+    }
+    expect(log).toContain('Перемога')
+  } finally {
+    random.mockRestore()
+    unmount()
     root.remove()
   }
 })

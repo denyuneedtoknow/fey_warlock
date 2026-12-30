@@ -110,7 +110,7 @@
       "rangeFt": 150,
       "slotCost": 1,
       "concentration": true,
-      "enemyPhases": 2,
+      "enemyPhases": 3,
       "damage": "2d4",
       "damageType": "piercing",
       "damagePerFt": 5,

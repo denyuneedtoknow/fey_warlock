@@ -58,9 +58,9 @@ test('панель героя після руху відображає пози�
 
 test('за відсутності видимої назви власне ім’я предмета залишається прихованим', () => {
   const data = loadContent()
-  delete data.items.wave.visibleName
+  delete data.items.saber.visibleName
   const { view } = session(data, () => 10)
   const html = card(view.participants[3], view)
   expect(html).toContain('Невідомий предмет')
-  expect(html).not.toContain('Хвиля')
+  expect(html).not.toContain('Шабля')
 })

@@ -24,13 +24,39 @@ export function checkConcentration(state: Battle, actor: Unit, damage: number, d
   recordEvent(state, { kind: 'concentration', actorId: actor.instanceId, roll, dc, success })
 }
 
+function rememberSpikes(state: Battle, actor: Unit, result: 'known' | 'missed') {
+  const zone = state.spikes!
+  // Попередня ревізія бою може досі посилатися на ту саму зону.
+  state.spikes = { ...zone, awareness: { ...zone.awareness, [actor.instanceId]: result } }
+}
+
+// Перевіряємо тільки фактичний намір ступити в зону, до реакцій на вихід.
+export function spotSpikes(state: Battle, actor: Unit, to: Hex, die?: RollDie) {
+  const zone = state.spikes
+  if (zone?.awareness[actor.instanceId] !== 'unknown' || !zone.hexes.includes(to)) return
+  if (!die) throw new Error('Для перевірки Уважності потрібен d20.')
+  const { profiles } = state.content
+  const dc = profiles[state.units[zone.casterId].profileId].spellcasting!.saveDc
+  const profile = profiles[actor.profileId]
+  const bonuses = [{ source: 'Мудрість', value: Math.floor((profile.abilities.wis - 10) / 2) }]
+  if (profile.proficientSkills?.includes('perception'))
+    bonuses.push({ source: 'Майстерність', value: profile.proficiencyBonus })
+  const roll = resolveRoll({ die: 20, count: 1, mode: 'normal', bonuses }, [die(20)])
+  const success = roll.total >= dc
+  rememberSpikes(state, actor, success ? 'known' : 'missed')
+  recordEvent(state, { kind: 'spotSpikes', actorId: actor.instanceId, roll, dc, success })
+  return success
+}
+
 // Лише фізичний крок, включно з поштовхом. Телепортація викликає relocate напряму.
 export function crossSpikes(state: Battle, mover: Unit, from: Hex, die?: RollDie) {
   const zone = state.spikes
   if (!zone || mover.side !== 'enemies' || (!zone.hexes.includes(from) && !zone.hexes.includes(mover.hex))) return
   if (!die) throw new Error('Для шкоди від шипів потрібні 2d4.')
   const roll = resolveRoll({ die: 4, count: 2, mode: 'normal', bonuses: [] }, [die(4), die(4)])
-  recordEvent(state, { kind: 'thorns', actorId: mover.instanceId, hex: mover.hex, roll })
+  if (zone.awareness[mover.instanceId] !== 'known') rememberSpikes(state, mover, 'known')
+  // Зберігаємо залишок здоров’я на момент удару і видимість до вибуття.
+  recordEvent(state, { kind: 'thorns', actorId: mover.instanceId, hex: mover.hex, roll, hp: Math.max(0, mover.hp - roll.total) })
   mover.hp = Math.max(0, mover.hp - roll.total)
   triggerRage(state, mover)
   if (mover.hp) return

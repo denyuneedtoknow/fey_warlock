@@ -46,6 +46,7 @@ export interface Profile {
     coins?: { gold: number; silver: number; copper: number }
   }
   proficiencyBonus: number
+  proficientSkills?: string[]
   proficientSaves?: string[]
   actions?: Record<string, { name: string }> & {
     eldritch_blast?: BlastAction
@@ -146,7 +147,7 @@ export interface Unit extends Spawn {
   actionAvailable: boolean
   bonusActionAvailable: boolean
   slotsUsed?: number
-  grewSpikes?: boolean
+  slotSpentThisTurn?: boolean
   mistyStepsUsed?: number
   reactionAvailable: boolean
   disengaged?: boolean
@@ -248,7 +249,8 @@ export interface Melee extends SightChange {
 type SightChange = { sight?: [string[], string[]] }
 export type RollDie = (sides: Die) => number
 type CombatAction =
-  | { kind: 'thorns'; actorId: string; roll: Roll; hex: Hex }
+  | { kind: 'spotSpikes'; actorId: string; roll: Roll; dc: number; success: boolean }
+  | { kind: 'thorns'; actorId: string; roll: Roll; hex: Hex; hp: number }
   | { kind: 'concentration'; actorId: string; roll: Roll; dc: number; success: boolean }
   | (Attack & { kind: 'blast'; damage: number })
   | (SightChange & {
@@ -285,7 +287,7 @@ type CombatAction =
       kind: 'wait'
       actorId: string
       round: number
-      reason?: 'outOfReach' | 'lostSight' | 'searching' | 'noRoute' | 'exploring' | 'searched'
+      reason?: 'avoidingSpikes' | 'outOfReach' | 'lostSight' | 'searching' | 'noRoute' | 'exploring' | 'searched'
     }
   | { kind: 'search'; actorId: string; reason: 'alone' | 'timeout' | 'found' }
   | { kind: 'order'; actorId: string; from: Hex; order: EnemyOrder; failed?: boolean }
@@ -297,7 +299,13 @@ export type CombatEvent = CombatAction & {
   visible?: boolean
 }
 export interface Battle extends Stamp {
-  spikes?: { center: Hex; hexes: Hex[]; casterId: string; expires: number }
+  spikes?: {
+    center: Hex
+    hexes: Hex[]
+    casterId: string
+    expires: number
+    awareness: Record<string, 'unknown' | 'missed' | 'known'>
+  }
   foundTraps?: Hex[]
   events: CombatEvent[]
   melee?: Melee

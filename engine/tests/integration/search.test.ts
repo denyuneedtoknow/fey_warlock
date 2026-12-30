@@ -248,7 +248,7 @@ test('Стрілець з H7 б’є кинджалом Шипа, який пе�
   expect(end.melee?.strike.ranged).toBeFalsy()
 })
 
-test('під час пошуку ворог не проходить крізь героя, якого помітив на гексі союзника', () => {
+test('під час пошуку ворог не проходить крізь союзників або прихованого героя', () => {
   const map = ambush('thug', [{ turn: 1, action: 'search' }])
   place(map, 'D4', 'archer')
   place(map, 'C4', 'dionys')
@@ -259,5 +259,6 @@ test('під час пошуку ворог не проходить крізь �
   expect(canSee(state, 'E2', 'C4')).toBe(false)
   const end = startBattle(state)
   expect(end.units.thug_1.hex).not.toBe('D4')
-  expect(end.events.filter((e) => e.kind === 'move').flatMap((e) => e.path)).not.toContain('C4')
+  const path = end.events.flatMap(e => e.kind === 'move' && e.actorId === actor.instanceId ? e.path : [])
+  for (const hex of ['D4', 'E3', 'C4']) expect(path).not.toContain(hex)
 })
