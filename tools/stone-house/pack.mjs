@@ -7,15 +7,17 @@ const { build } = require('vite')
 
 const page = new URL('./index.html', import.meta.url)
 const assets = new URL('../../assets/', import.meta.url)
-const slices = JSON.parse(
-  readFileSync(new URL('source/environments/stone_house/slices.json', assets), 'utf8'),
-)
-const images = Object.entries(slices).map(([key, [, , width, height]]) => {
-  const png = readFileSync(new URL(`runtime/environments/stone_house/${key}.png`, assets))
-  if (png.readUInt32BE(16) !== width || png.readUInt32BE(20) !== height) {
-    throw new Error(`Розмір ${key}.png не відповідає slices.json`)
-  }
-  return `  <img id="part-${key}" alt="" src="data:image/png;base64,${png.toString('base64')}">`
+const images = ['stone_house', 'wooden_shed'].flatMap((folder) => {
+  const slices = JSON.parse(
+    readFileSync(new URL(`source/environments/${folder}/slices.json`, assets), 'utf8'),
+  )
+  return Object.entries(slices).map(([key, [, , width, height]]) => {
+    const png = readFileSync(new URL(`runtime/environments/${folder}/${key}.png`, assets))
+    if (png.readUInt32BE(16) !== width || png.readUInt32BE(20) !== height) {
+      throw new Error(`Розмір ${key}.png не відповідає slices.json`)
+    }
+    return `  <img id="part-${key}" alt="" src="data:image/png;base64,${png.toString('base64')}">`
+  })
 })
 
 // Для геометрії поля потрібен тільки Vector2 із Phaser.
