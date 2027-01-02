@@ -29,7 +29,8 @@ function concentrationText(event: Extract<CombatEvent, { kind: 'concentration' }
 const waitMessages = {
   avoidingSpikes: 'стоїть на місці, щоб не поранитися об шипи',
   outOfReach: 'не дістався до цілі для удару',
-  lostSight: 'не бачить цілі та не має сліду',
+  lostSight: 'не бачить цілі',
+  holdWatch: 'тримає приціл',
   searching: 'шукає ціль за останньою відомою позицією',
   exploring: 'продовжує пошук героїв',
   searched: 'оглянув доступні проходи й чекає',
@@ -510,10 +511,8 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
         const result = event.success ? 'Безпечний вихід' : 'Можлива атака при нагоді'
         log.unshift(`${name(event.actorId)} · Відступ · ${rollLog(event.roll)} · ${result}`)
         messages.push(`Відступ · ${event.roll.total} · ${result}`)
-      } else if (event.kind === 'wait' && participant(event.actorId).watch) {
-        log.unshift(
-          `Раунд ${event.round} · ${name(event.actorId)} тримає приціл на ${participant(event.actorId).watch!.hex}`,
-        )
+      } else if (event.kind === 'wait' && event.reason === 'holdWatch' && event.watchHex) {
+        log.unshift(`Раунд ${event.round} · ${name(event.actorId)} тримає приціл на ${event.watchHex}`)
       } else if (event.kind === 'rage') {
         const message = name(event.actorId) + ' впадає в лють'
         log.unshift(message)
@@ -827,6 +826,10 @@ export function mount(root: HTMLElement, content: Content, exitTest?: () => void
       dialog.querySelector('.journal-replay')?.insertAdjacentHTML('beforeend', randomBattle)
     },
     copyLog: () => void copyJournal(dialog, app.view, log),
+    copyQA: () => {
+      const text = app.qaLog()
+      if (text) void copyJournal(dialog, app.view, log, text)
+    },
     confirm,
     cancel: () => {
       cancel()

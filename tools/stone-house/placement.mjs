@@ -22,6 +22,26 @@ export function edgeBuildings() {
   ]
 }
 
+// Прив’язка до власного гекса не залежить від кількості сусідів.
+// Змінюється лише правий край малюнка, під час перетягування торець цілий.
+export function shedRow(row, { scale, single, joined }) {
+  const width = single.sourceWidth * scale
+  const height = single.art.height * scale
+  return row.map(({ layout, anchor }, i) => {
+    const { art, faded, roof } = i === row.length - 1 ? single : joined
+    const x = anchor.x + 3 - width / 2
+    const y = anchor.y + 30 - height
+    return {
+      layout,
+      art,
+      faded,
+      bounds: [x, y, art.width * scale, height],
+      previewArt: single.art,
+      roof: { x, y, width: roof.width, height: roof.height, data: roof.data },
+    }
+  })
+}
+
 // Зберігаємо позицію захопленої секції всередині основи навіть при зміні парності ряду.
 export function buildingPreview(layout, grabbed, target, cells, units) {
   if (!target) return { group: [], reason: 'Поза полем' }

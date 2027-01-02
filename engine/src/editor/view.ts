@@ -6,14 +6,15 @@ import { escape, facing } from '../ui/panels'
 import { archetypeBadge } from '../ui/archetypeBadges'
 import { portraitOptions } from '../ui/portraits'
 import { boardWidth, boardHeight, radius, center, paintTerrain, terrainName } from '../ui/terrain'
-import type { Layer, TileBrush } from './model'
+import { isGround, type Layer, type TileBrush } from './model'
 import { placementPortrait, portraitThumbnail } from './portraits'
+import { flames, portObjects, spriteUrl } from '../ui/port'
 
 const action = (id: string, image: Parameters<typeof icon>[0], label: string) =>
   `<button data-action="${id}" title="${label}" aria-label="${label}">${icon(image)}<span>${label}</span></button>`
 
 export function isTileBrush(id: string): id is TileBrush {
-  return id === 'litHouse' || id === '.' || Object.hasOwn(sources.terrainCatalog.objects, id)
+  return id === 'litHouse' || isGround(id) || Object.hasOwn(sources.terrainCatalog.objects, id)
 }
 
 export function tileLabel(cell: Cell) {
@@ -21,13 +22,27 @@ export function tileLabel(cell: Cell) {
 }
 
 export function layout(content: Content) {
-  const brushes: TileBrush[] = ['.', 'house', 'litHouse', 'cart', 'barrels', 'bales']
+  const brushes: TileBrush[] = ['house', 'litHouse', 'cart', 'barrels', 'bales']
   const { terrain, objects } = sources.terrainCatalog
-  const tools = brushes.map((id) => {
-    const name = id === 'litHouse' ? 'З ліхтарем' : id === '.' ? terrain[id].name : objects[id].name
+  const shortNames: Partial<Record<TileBrush, string>> = {
+    coastal_pine: 'Сосна',
+    bramble: 'Кущ',
+    broken_fence: 'Зламаний',
+    overturned_boat: 'Човен ×2',
+    lobster_traps: 'Пастки',
+    bollard: 'Кнехт',
+  }
+  const port = portObjects.map((id) => {
+    const name = escape(objects[id].name)
+    const image = `<img src="${spriteUrl(id)}" alt="">`
+    const preview = id === 'campfire' ? `<span class="ed-fire">${image}</span>` : image
+    return `<button data-tool="${id}" title="${name}" aria-label="${name}">${preview}${shortNames[id] ?? name}</button>`
+  })
+  const tool = (id: TileBrush) => {
+    const name = id === 'litHouse' ? 'З ліхтарем' : isGround(id) ? terrain[id].name : objects[id].name
     const title = id === 'litHouse' ? 'Будинок з ліхтарем' : id === 'house' ? 'Будинок без ліхтаря' : name
     return `<button data-tool="${id}" title="${escape(title)}" aria-label="${escape(title)}"><canvas width="120" height="136" aria-hidden="true"></canvas>${escape(name)}</button>`
-  })
+  }
   const units = (profiles: object) =>
     Object.keys(profiles)
       .map(
@@ -44,6 +59,7 @@ export function layout(content: Content) {
     <a href="./" class="brand" title="Перейти до гри"><img src="${crest}" alt="">Fey Warlock</a>
     <span class="filigree"></span><div class="ed-files">
     ${action('new', 'file', 'Нова')}${action('maps', 'book', 'Мої мапи')}${action('original', 'map', 'Засідка')}
+    ${action('port', 'anchor', 'Мапа порту')}
     ${action('import', 'open', 'Імпорт')}${action('export', 'download', 'Експорт JSON')}
     <input type="file" accept=".json,application/json" hidden></div></div></header>
     <main class="ed-wrap">
@@ -55,13 +71,27 @@ export function layout(content: Content) {
       <button data-action="saveMap">${icon('save')}Зберегти мапу</button>
       <button class="primary" data-action="play">${icon('play')}Тестувати бій</button>
     </div></div>
-    <div class="ed-grid">
+    <div class="ed-grid" style="--flames:url('${flames.url}');--burn:${flames.duration}ms;--fire-width:${100 * flames.width / (radius * Math.sqrt(3))}%;--fire-bottom:${50 - 50 * flames.base / radius}%">
       <section class="ed-palette"><h2>Інструменти</h2>
         <button data-tool="select">${icon('select')}Вибір</button>
         <button data-tool="erase">${icon('erase')}Гумка</button>
-        <h2>Місцевість</h2>${tools.join('')}
+        <div class="ed-ground" role="group" aria-label="Покриття">${tool('.')}${tool('s')}</div>
+        <div class="ed-tabs" role="group" aria-label="Місцевість">
+          <button data-palette="city" aria-pressed="true">Місто</button>
+          <button data-palette="port" aria-pressed="false">Порт</button>
+        </div>
+        <div class="ed-city">${brushes.map(tool).join('')}</div>
+        <div class="ed-port" hidden>${port.join('')}</div>
       </section>
       <section class="ed-arena">
+        <div class="ed-sight" role="group" aria-label="Видимість на початку бою">
+          <strong>${icon('eye')}Видимість</strong>
+          <button data-sight="off">Вимк.</button>
+          <button data-sight="heroes">Герої</button>
+          <button data-sight="enemies">Вороги</button>
+          <select aria-label="Видимість окремої фішки"></select>
+          <output aria-live="polite"></output>
+        </div>
         <div class="ed-board" style="--hex-width:${(radius * Math.sqrt(3) * 100) / boardWidth}%;--hex-height:${(2 * radius * 100) / boardHeight}%" role="group" aria-label="Редагування поля">
           <canvas width="${2 * boardWidth}" height="${2 * boardHeight}"></canvas>${cells.join('')}
         </div>
@@ -89,15 +119,16 @@ export function previews(root: HTMLElement) {
     const ctx = canvas.getContext('2d')!
     ctx.scale(1.7, 1.7)
     ctx.translate(-30, -30)
-    const object = lamp ? 'house' : brush === '.' ? undefined : brush
+    const object = lamp ? 'house' : isGround(brush) ? undefined : brush
     const { terrain, objects } = sources.terrainCatalog
-    const { blocksMovement, blocksSight } = object ? objects[object] : terrain['.']
+    const surface = isGround(brush) ? brush : '.'
+    const { blocksMovement, blocksSight } = object ? objects[object] : terrain[surface]
     paintTerrain(ctx, [
       {
         hex: 'A1',
         q: 0,
         r: 0,
-        terrain: '.',
+        terrain: surface,
         object,
         decorations: lamp ? ['lantern'] : [],
         blocksMovement,
@@ -107,11 +138,11 @@ export function previews(root: HTMLElement) {
   }
 }
 
-export function drawTerrain(canvas: HTMLCanvasElement, content: Content) {
+export function drawTerrain(canvas: HTMLCanvasElement, content: Content, faded: ReadonlySet<string>) {
   const ctx = canvas.getContext('2d')!
   ctx.setTransform(2, 0, 0, 2, 0, 0)
   ctx.clearRect(0, 0, boardWidth, boardHeight)
-  paintTerrain(ctx, Object.values(content.cells))
+  paintTerrain(ctx, Object.values(content.cells), faded)
 }
 
 export function token(unit: Placement) {
@@ -127,8 +158,14 @@ function portraitPicker(unit: Placement) {
   return `<div class="ed-portrait-picker" role="group" aria-label="Портрет ворога">
     <button data-portrait="" aria-pressed="${!unit.portraitId}" title="Випадковий портрет">Випадково</button>
     ${options
-      .map(({ id, src, label }) => `<button data-portrait="${id}" aria-label="${escape(label)}" title="${escape(label)}"
-        aria-pressed="${unit.portraitId === id}"><img draggable="false" alt="" src="${src}"/></button>`)
+      .map(
+        ({
+          id,
+          src,
+          label,
+        }) => `<button data-portrait="${id}" aria-label="${escape(label)}" title="${escape(label)}"
+        aria-pressed="${unit.portraitId === id}"><img draggable="false" alt="" src="${src}"/></button>`,
+      )
       .join('')}</div>`
 }
 

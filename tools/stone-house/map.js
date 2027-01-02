@@ -12,6 +12,7 @@ import {
   coversToken,
   edgeBuildings,
   placementPreview,
+  shedRow,
 } from './placement.mjs'
 
 // Верхній лівий гекс малюнка. Обидва варіанти 3 × N мають однакове розташування.
@@ -89,15 +90,42 @@ function houseTexture(layout, lit) {
   return art
 }
 
-function shedTexture(house) {
+// Координати у фрагментах shed_roof і shed_base. Під ліву балку сусіда
+// заводимо продовження тих самих рядів черепиці, а не другий торець.
+function joinShed(brush, top, base, step) {
+  const { width, height } = brush.canvas
+  // Край заходить під сусідню опору, але не просвічує за її межами.
+  brush.save()
+  brush.clip(new Path2D(`M0 0 H${width} V40 L${step + 28} 362 V404 H${step + 54} V${height} H0 Z`))
+  brush.drawImage(top, 0, 0)
+  brush.drawImage(base, 0, top.naturalHeight)
+
+  // Беремо смугу без крайніх балок. Зсув тільки по X зберігає ухил і висоту рядів.
+  brush.save()
+  brush.clip(new Path2D(`M590 0 H${width} V365 H507 Z`))
+  brush.clearRect(507, 0, top.naturalWidth, 365)
+  brush.drawImage(top, 300, 0)
+  brush.restore()
+  // Карниз і дошки між двома дверима закривають бічну стіну.
+  brush.drawImage(top, 350, 365, 172, 48, 521, 365, 172, 48)
+  brush.drawImage(base, 457, 0, 120, base.naturalHeight, 582, top.naturalHeight, 120, base.naturalHeight)
+  brush.restore()
+}
+
+function shedTexture(scale, joined) {
   const top = document.getElementById('part-shed_roof')
   const base = document.getElementById('part-shed_base')
   const art = document.createElement('canvas')
-  art.width = top.naturalWidth
+  const step = Math.round(pitch / scale)
+  // Обом варіантам лишаємо однакове поле для стику до середини лівої балки сусіда.
+  art.width = step + 238
   art.height = top.naturalHeight + base.naturalHeight
   const brush = art.getContext('2d')
-  brush.drawImage(top, 0, 0)
-  brush.drawImage(base, 0, top.naturalHeight)
+  if (joined) joinShed(brush, top, base, step)
+  else {
+    brush.drawImage(top, 0, 0)
+    brush.drawImage(base, 0, top.naturalHeight)
+  }
   // Відсікаємо слабкий ореол до зменшення текстури й перевірки перекриття фішок.
   const pixels = brush.getImageData(0, 0, art.width, art.height)
   for (let i = 3; i < pixels.data.length; i += 4) {
@@ -106,7 +134,9 @@ function shedTexture(house) {
   brush.putImageData(pixels, 0, 0)
 
   // Права стіна заходить у верхній фрагмент. Її відділяє похилий край покрівлі.
-  const slope = new Path2D('M0 0 H764 V96 L590 404 H524 V413 H98 V424 H0 Z')
+  const slope = new Path2D(
+    joined ? `M0 0 H${art.width} V413 H98 V424 H0 Z` : 'M0 0 H764 V96 L590 404 H524 V413 H98 V424 H0 Z',
+  )
   const faded = art.cloneNode()
   const overlay = faded.getContext('2d')
   overlay.drawImage(art, 0, 0)
@@ -114,15 +144,15 @@ function shedTexture(house) {
   overlay.globalAlpha = 0.6
   overlay.fill(slope)
 
-  // Висота полотна дверей у вихідних PNG — 286 пкс у кам’яниці та 378 у сараї.
-  const scale = (houseWidth / house.width) * (286 / 378)
   const mask = document.createElement('canvas')
-  mask.width = art.width
-  mask.height = top.naturalHeight
+  mask.width = Math.round(art.width * scale)
+  mask.height = Math.round(top.naturalHeight * scale)
   const context = mask.getContext('2d')
+  context.scale(scale, scale)
   context.clip(slope)
   context.drawImage(art, 0, 0)
-  return { art, faded, mask, scale }
+  const roof = context.getImageData(0, 0, mask.width, mask.height)
+  return { art, faded, roof, sourceWidth: top.naturalWidth }
 }
 
 function streetRows(houses) {
@@ -144,33 +174,30 @@ function streetRows(houses) {
 }
 
 function prepareStreet(row) {
-  const { anchor, end, art, width, scale } = row[0]
+  const { anchor, end, art, width } = row[0]
+  if (width === 1) return shedRow(row, row[0].shed)
   const first = center(anchor)
   const last = center(end)
-  const shed = width === 1
-  const w = shed ? art.width * scale : width === 3 ? houseWidth : 2 * pitch * 0.91
+  const w = width === 3 ? houseWidth : 2 * pitch * 0.91
   const h = (w * art.height) / art.width
-  const base = last.y + (shed ? 30 : 34)
-  // Відстань між опорами фасаду в PNG. Край даху й бічна стіна
-  // заходять за сусідній фасад, а зовнішні межі ряду лишаються на місці.
-  const facadeStep = shed ? 570 : 1130
+  const base = last.y + 34
+  // Відстань між опорами фасаду кам’яниці в PNG.
+  const facadeStep = 1130
   const span = width * pitch
   const scaleX = (w + (row.length - 1) * span) / (art.width + (row.length - 1) * facadeStep)
-  const x = (first.x + last.x - w) / 2 + (shed ? 3 : 0)
-  const roofArt = row[0].mask ?? art
-  const roofHeight = shed ? roofArt.height : document.getElementById('part-roof_left').height
+  const x = (first.x + last.x - w) / 2
+  const roofHeight = document.getElementById('part-roof_left').height
   const mask = document.createElement('canvas')
   mask.width = Math.round(art.width * scaleX)
   mask.height = Math.round((h * roofHeight) / art.height)
   const brush = mask.getContext('2d')
-  brush.drawImage(roofArt, 0, 0, art.width, roofHeight, 0, 0, mask.width, mask.height)
+  brush.drawImage(art, 0, 0, art.width, roofHeight, 0, 0, mask.width, mask.height)
   const { data } = brush.getImageData(0, 0, mask.width, mask.height)
   return row.map((house, i) => {
     const left = x + i * facadeStep * scaleX
     return {
       layout: house.layout,
       art: house.art,
-      faded: house.faded,
       bounds: [left, base - h, art.width * scaleX, h],
       roof: { x: left, y: base - h, width: mask.width, height: mask.height, data },
     }
@@ -274,7 +301,9 @@ function prepareMap(textures, previous) {
           width,
           anchor: cells[tiles[0]],
           end: cells[tiles.at(-1)],
-          ...(width === 1 ? textures.shed : { art: textures.large[i % textures.large.length][Number(lit)] }),
+          ...(width === 1
+            ? { shed: textures.shed }
+            : { art: textures.large[i % textures.large.length][Number(lit)] }),
         }
       })
     : []
@@ -324,7 +353,7 @@ function drawBuildingPreview(map, drag, preview) {
   ctx.globalAlpha = preview.reason ? 0.45 : 0.8
   ctx.translate(dx, dy)
   if (sprite) {
-    ctx.drawImage(sprite.art, ...sprite.bounds)
+    ctx.drawImage(sprite.previewArt ?? sprite.art, ...sprite.bounds)
   } else {
     // У режимі «Як у грі» умовні будинки вже намальовано на бруківці.
     hexPath(ctx, source)
@@ -590,7 +619,10 @@ async function start() {
     ['wall', 'window', 'door'],
     ['window', 'door', 'window'],
   ].map(variants)
-  enablePlacement({ shed: shedTexture(large[0][0]), large })
+  // Висота полотна дверей у вихідних PNG — 286 пкс у кам’яниці та 378 у сараї.
+  const scale = (houseWidth / large[0][0].width) * (286 / 378)
+  const shed = { scale, single: shedTexture(scale, false), joined: shedTexture(scale, true) }
+  enablePlacement({ shed, large })
 }
 
 window.addEventListener('load', () =>

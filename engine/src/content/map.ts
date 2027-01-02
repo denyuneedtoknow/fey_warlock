@@ -68,6 +68,13 @@ function known<T extends object>(group: T, id: string): id is Extract<keyof T, s
   return Object.hasOwn(group, id)
 }
 
+// У JSON зберігаємо тільки крайній лівий гекс об’єкта.
+export function objectHexes(id: string, hex: Hex, types = catalog): Hex[] {
+  const item = known(types.objects, id) && types.objects[id]
+  const count = item && 'hexes' in item ? item.hexes : 1
+  return Array.from({ length: count }, (_, i) => String.fromCharCode(hex.charCodeAt(0) + i) + hex.slice(1))
+}
+
 export function readMap(map: LayeredMap, file = 'encounter.json', types = catalog): Content['cells'] {
   const cells: Content['cells'] = {}
   map.terrain.forEach((row, r) => {
@@ -84,14 +91,18 @@ export function readMap(map: LayeredMap, file = 'encounter.json', types = catalo
   })
   map.objects.forEach(({ id, hex }, i) => {
     const path = `map.objects[${i}]`
-    const cell = cells[hex]
-    if (!cell) throw new ContentError(file, path + '.hex', 'bounds', `${hex} за межами мапи`)
     if (!known(types.objects, id))
       throw new ContentError(file, path + '.id', 'object', `невідомий об’єкт ${id}`)
-    if (cell.object) throw new ContentError(file, path, 'occupied', `на ${hex} уже є об’єкт`)
-    cell.object = id
-    cell.blocksMovement ||= types.objects[id].blocksMovement
-    cell.blocksSight ||= types.objects[id].blocksSight
+    const footprint = objectHexes(id, hex, types)
+    for (const part of footprint) {
+      const cell = cells[part]
+      if (!cell) throw new ContentError(file, path + '.hex', 'bounds', `${part} за межами мапи`)
+      if (cell.object) throw new ContentError(file, path, 'occupied', `на ${part} уже є об’єкт`)
+      cell.object = id
+      if (footprint.length > 1) cell.objectAnchor = hex
+      cell.blocksMovement ||= types.objects[id].blocksMovement
+      cell.blocksSight ||= types.objects[id].blocksSight
+    }
   })
   map.decorations.forEach(({ id, hex }, i) => {
     const path = `map.decorations[${i}]`

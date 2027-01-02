@@ -2,6 +2,8 @@
 
 ## Новий персонаж
 
+Для генерації портретів і пробних варіантів використовуй лише Gemini API з ключем проєкту за [D109](DECISIONS.md).
+
 Скопіюй увесь блок нижче. Заміни текст у квадратних дужках у секції `CHARACTER` власним описом або підстав один із [готових описів](#описи-персонажів) разом із його заголовком `CHARACTER`. Решту промпту залиш без змін. Для кожного персонажа генеруй окремий квадратний портрет.
 
 Для єдиного стилю можна прикріпити [портрет Діоніса](../../assets/source/portraits/dionys.png) або [портрет Шипа](../../assets/source/portraits/shyp.png) як зразок освітлення, палітри й манери малювання. Для відмінності на полі дай новому персонажу впізнаваний силует і колірний акцент.
@@ -250,6 +252,32 @@ above one shoulder.
 Primary colors: forest green, ochre yellow,
 worn brown leather and muted copper.
 ```
+
+## Анімація Шипа
+
+**Чернетка для [BL022](../BACKLOG.md#bl022-анімовані-портрети).** Додай [оригінал Шипа](../../assets/source/portraits/shyp.png) як початковий кадр. Для кожного руху використовуй той самий оригінал. Збережи результат окремо від [статичного портрета](../../assets/runtime/portraits/shyp.webp). Запропоновані тривалості потрібні для порівняння.
+
+```text
+Animate the supplied square portrait of Shyp, a dark-furred blink dog with
+turquoise eyes and a thorn vine. Preserve his exact markings, muzzle shape,
+eye color, gaze direction, painterly texture, lighting and framing.
+Lock the camera and background. Keep the mouth closed. Keep both ear tips
+in frame. No camera motion, global scaling, new objects, text or sound.
+
+IDLE — 4 seconds. One gentle breath moves the chest fur. Blink once
+near the middle. Keep the ears relaxed. Return to the starting pose
+and breathing phase for a seamless loop.
+```
+
+Для другої проби заміни абзац `IDLE` на такий.
+
+```text
+TURN START — 1 second. The ear closer to the viewer perks up slightly,
+the other follows a beat later. Both settle back into the original pose.
+Keep the eyes open and the head still. Play once.
+```
+
+Для проби в грі підготувати локальні кадри з однаковими межами. Відтворення не потребує запиту до моделі під час бою. Для кола використати [наявне кадрування Шипа](../../engine/src/ui/portraits.ts).
 
 ## Перевірка перед додаванням у гру
 

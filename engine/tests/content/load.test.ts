@@ -8,7 +8,7 @@ describe('Солоний провулок', () => {
     expect(Object.keys(cells)).toHaveLength(96)
     expect(cells.B5).toMatchObject({ hex: 'B5', terrain: '.', q: -1, r: 4 })
     expect(cells.C6).toMatchObject({ hex: 'C6', terrain: '.', q: 0, r: 5 })
-    const symbols = { house: '#', cart: 'W', barrels: 'B', bales: 'T' }
+    const symbols: Record<string, string> = { house: '#', cart: 'W', barrels: 'B', bales: 'T' }
     const rows = Array.from({ length: 8 }, (_, r) =>
       Array.from('ABCDEFGHIJKL', (x) => {
         const { object, terrain } = cells[x + (r + 1)]

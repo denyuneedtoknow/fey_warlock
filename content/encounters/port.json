@@ -1,0 +1,100 @@
+{
+  "$schema": "../schemas/encounter.schema.json",
+  "formatVersion": 2,
+  "id": "port",
+  "name": "Порт Невервінтера",
+  "status": "draft",
+  "map": {
+    "layout": "odd_r",
+    "hexSizeFt": 5,
+    "terrain": [
+      "............",
+      "............",
+      "............",
+      "............",
+      "............",
+      "............",
+      "............",
+      "............"
+    ],
+    "objects": [
+      { "id": "barrels", "hex": "B2" },
+      { "id": "oak", "hex": "C2" },
+      { "id": "bramble", "hex": "D2" },
+      { "id": "sea_buckthorn", "hex": "I2" },
+      { "id": "coastal_pine", "hex": "J2" },
+      { "id": "fence", "hex": "E3" },
+      { "id": "fence", "hex": "F3" },
+      { "id": "broken_fence", "hex": "G3" },
+      { "id": "fence", "hex": "H3" },
+      { "id": "campfire", "hex": "G5" },
+      { "id": "bollard", "hex": "B6" },
+      { "id": "lobster_traps", "hex": "C6" },
+      { "id": "overturned_boat", "hex": "H6" },
+      { "id": "cart", "hex": "J6" },
+      { "id": "bollard", "hex": "K6" },
+      { "id": "bales", "hex": "F7" }
+    ],
+    "decorations": [
+      { "id": "grass", "hex": "A1" },
+      { "id": "grass", "hex": "H1" },
+      { "id": "grass", "hex": "L1" },
+      { "id": "grass", "hex": "C2" },
+      { "id": "grass", "hex": "J2" },
+      { "id": "grass", "hex": "K2" },
+      { "id": "grass", "hex": "E3" },
+      { "id": "grass", "hex": "J3" },
+      { "id": "grass", "hex": "L3" },
+      { "id": "grass", "hex": "G4" },
+      { "id": "grass", "hex": "I4" },
+      { "id": "grass", "hex": "B5" },
+      { "id": "grass", "hex": "H5" },
+      { "id": "grass", "hex": "I5" },
+      { "id": "grass", "hex": "D6" },
+      { "id": "grass", "hex": "G6" },
+      { "id": "grass", "hex": "K6" },
+      { "id": "grass", "hex": "F7" },
+      { "id": "grass", "hex": "A8" },
+      { "id": "grass", "hex": "E8" },
+      { "id": "grass", "hex": "H8" }
+    ]
+  },
+  "heroes": [
+    {
+      "instanceId": "dionys_1",
+      "profileId": "dionys",
+      "hex": "E5",
+      "facing": 0
+    },
+    {
+      "instanceId": "shyp_1",
+      "profileId": "shyp",
+      "hex": "F5",
+      "facing": 0
+    }
+  ],
+  "enemies": [
+    {
+      "instanceId": "thug_1",
+      "profileId": "thug",
+      "hex": "I5",
+      "facing": 3
+    },
+    {
+      "instanceId": "fighter_1",
+      "profileId": "cautious_fighter",
+      "hex": "H4",
+      "facing": 3,
+      "preferredTargetId": "dionys_1"
+    },
+    {
+      "instanceId": "archer_1",
+      "profileId": "archer",
+      "hex": "L5",
+      "facing": 3,
+      "preferredTargetId": "dionys_1"
+    }
+  ],
+  "turnOrder": "initiative",
+  "objective": "defeat_all_enemies"
+}

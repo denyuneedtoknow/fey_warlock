@@ -111,3 +111,27 @@ test('портрет вибирається для окремого ворога
     expect(get(token).getAttribute('style')).toBe(chosen)
   })
 })
+
+test('огляд у редакторі враховує зміни укриття, вибір спостерігача і напрям погляду', () => {
+  withEditor((get) => {
+    get('[data-action=port]').click()
+    get('[data-sight=heroes]').click()
+    expect(get('.ed-sight output').textContent).toBe('Видно ворогів 3 із 3')
+    get('[data-tool=house]').click()
+    get('[data-hex=H5]').click()
+    expect(get('.ed-sight output').textContent).toBe('Видно ворогів 1 із 3')
+    expect(get('[data-hex=L5]').classList.contains('ed-unseen')).toBe(true)
+    get('[data-sight=enemies]').click()
+    expect(get('[data-hex=E5]').getAttribute('aria-label')).toContain('Вбивця (H4)')
+    get('[data-action=undo]').click()
+    const select = get('.ed-sight select') as HTMLSelectElement
+    select.value = 'dionys_1'
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+    get('[data-facing="3"]').click()
+    expect(get('[data-hex=H4]').classList.contains('ed-lit')).toBe(true)
+    expect(get('[data-hex=H4]').classList.contains('ed-unseen')).toBe(true)
+    get('[data-sight=off]').click()
+    expect(get('.ed-unseen')).toBeNull()
+    expect(get('.ed-fog')).toBeNull()
+  })
+})

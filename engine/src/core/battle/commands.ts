@@ -104,6 +104,7 @@ export function apply(state: Battle, command: Command, rollDie?: RollDie): Resul
   const next: Battle = {
     ...state,
     revision: state.revision + 1,
+    diagnostics: state.diagnostics && [],
     skipped: [],
     events: [],
     lastRoll: undefined,

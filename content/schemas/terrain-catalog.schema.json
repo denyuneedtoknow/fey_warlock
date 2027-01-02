@@ -40,7 +40,17 @@
       "properties": {
         "name": { "type": "string", "minLength": 1 },
         "blocksMovement": { "type": "boolean" },
-        "blocksSight": { "type": "boolean" }
+        "blocksSight": { "type": "boolean" },
+        "hexes": { "type": "integer", "minimum": 1, "maximum": 2 },
+        "sprite": {
+          "type": "object",
+          "required": ["width", "base"],
+          "additionalProperties": false,
+          "properties": {
+            "width": { "type": "integer", "minimum": 1 },
+            "base": { "type": "integer" }
+          }
+        }
       }
     }
   }

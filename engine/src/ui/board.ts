@@ -1,10 +1,11 @@
 import { onField } from '../contracts'
-import { Scene, Game, Scale, CANVAS, Geom, type GameObjects, type Input } from 'phaser'
+import { Scene, Game, Scale, CANVAS, Geom, type GameObjects, type Input, type Textures } from 'phaser'
 import type { Participant, View } from '../app'
 import type { Hex } from '../contracts'
 import { archetypeBadges } from './archetypeBadges'
 import { BoardEvents, CombatEffects, healthBar } from './effects'
 import { foggedHexes } from './fog'
+import { fadedTrees, flames, isTree } from './port'
 import { paintedPortraits } from './portraits'
 import { boardWidth as W, boardHeight as H, center, paintTerrain, vertices } from './terrain'
 
@@ -26,6 +27,9 @@ type InputHandlers = {
 }
 
 export class Alley extends Scene {
+  private street?: Textures.CanvasTexture
+  private readonly hasTrees: boolean
+  private crownKey?: string
   private overlay?: GameObjects.Graphics
   private fog?: GameObjects.Graphics
   private fogKey = ''
@@ -51,10 +55,13 @@ export class Alley extends Scene {
   ) {
     super('street_ambush')
     this.view = initial
+    this.hasTrees = initial.cells.some((cell) => isTree(cell.object))
     this.positions = new Map(initial.cells.map((cell) => [cell.hex, center(cell)]))
   }
 
   preload() {
+    if (this.view.cells.some((cell) => cell.object === 'campfire'))
+      this.load.spritesheet('flames', flames.url, { frameWidth: flames.frameWidth, frameHeight: flames.frameHeight })
     for (const [id, { src }] of paintedPortraits) this.load.image('portrait:' + id, src)
     for (const [id, src] of archetypeBadges) this.load.image('archetype:' + id, src)
   }
@@ -82,11 +89,12 @@ export class Alley extends Scene {
 
   create() {
     this.createPortraitTokens()
-    const terrain = this.textures.createCanvas('street', W * resolution, H * resolution)!
-    terrain.context.scale(resolution, resolution)
-    paintTerrain(terrain.context, this.view.cells)
-    terrain.refresh()
+    this.street = this.textures.createCanvas('street', W * resolution, H * resolution)!
+    this.street.context.scale(resolution, resolution)
+    this.crownKey = undefined
+    this.drawCrowns(new Map())
     this.add.image(0, 0, 'street').setOrigin(0)
+    this.createCampfires()
     this.fog = this.add.graphics().setScale(resolution)
     this.overlay = this.add.graphics().setScale(resolution)
     this.sights = this.add.graphics().setScale(resolution)
@@ -121,6 +129,23 @@ export class Alley extends Scene {
     )
     this.draw(this.view, this.deferred, this.aiming, this.hexSpell)
     this.trace(this.target)
+  }
+
+  private createCampfires() {
+    if (!this.textures.exists('flames')) return
+    const animate = !matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (animate && !this.anims.exists('burn'))
+      this.anims.create({
+        key: 'burn', frames: this.anims.generateFrameNumbers('flames', { start: 0, end: 2 }),
+        duration: flames.duration, repeat: -1,
+      })
+    for (const cell of this.view.cells) {
+      if (cell.object !== 'campfire') continue
+      const { x, y } = center(cell)
+      const fire = this.add.sprite(x * resolution, (y + flames.base) * resolution, 'flames', 0)
+        .setOrigin(0.5, 1).setDisplaySize(flames.width * resolution, flames.height * resolution)
+      if (animate) fire.play({ key: 'burn', startFrame: (cell.q + 2 * cell.r) % 3 })
+    }
   }
 
   private showEnemies(ids: readonly string[], finalized = false) {
@@ -276,11 +301,23 @@ export class Alley extends Scene {
     this.drawSights()
   }
 
+  private drawCrowns(positions: Map<string, Hex>) {
+    if (!this.street) return
+    const faded = fadedTrees(this.view.cells, new Set(positions.values()))
+    const key = [...faded].join(',')
+    if (key === this.crownKey) return
+    this.crownKey = key
+    this.street.context.clearRect(0, 0, W, H)
+    paintTerrain(this.street.context, this.view.cells, faded)
+    this.street.refresh()
+  }
+
   private drawFog() {
     if (!this.fog || !this.displayed) return
     const positions = new Map<string, Hex>()
     for (const unit of this.displayed.participants) {
-      if (unit.side !== 'heroes' || !onField(unit)) continue
+      if (!onField(unit)) continue
+      if (unit.side === 'enemies' && (!this.hasTrees || !this.visibleEnemies.has(unit.instanceId))) continue
       const token = this.tokens.get(unit.instanceId)
       if (!token || !Number.isFinite(token.x) || !Number.isFinite(token.y)) continue
       let nearest = unit.hex
@@ -291,6 +328,7 @@ export class Alley extends Scene {
       }
       positions.set(unit.instanceId, nearest)
     }
+    if (this.hasTrees) this.drawCrowns(positions)
     const key = this.displayed.attemptId + ':' + this.displayed.participants
       .filter((unit) => unit.side === 'heroes')
       .map((unit) => unit.instanceId + ':' + (onField(unit) ? positions.get(unit.instanceId) ?? unit.hex : 'off'))

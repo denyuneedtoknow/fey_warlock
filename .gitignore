@@ -19,3 +19,7 @@ UserSettings/
 .vs/
 .idea/
 
+
+# Локальний облік витрат Gemini
+/tools/gemini-qa/.local/
+/tools/gemini-mcp/.local/

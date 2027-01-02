@@ -20,18 +20,39 @@ import { heroes } from '../enemies/targets'
 import { thugRoute } from '../enemies/thug'
 import { advance } from './initiative'
 
+function decision(state: Battle, actor: Unit, reason: NonNullable<Battle['diagnostics']>[number]['reason'],
+  destination?: Hex, targetId?: string) {
+  state.diagnostics?.push({
+    beforeEvent: state.events.length, round: state.round, actorId: actor.instanceId, hex: actor.hex,
+    reason, destination, targetId, provokedBy: actor.provokedBy,
+  })
+}
+
+function enemyRoute(state: Battle, actor: Unit) {
+  if (actor.profileId === 'archer') return archerRoute(state, actor)
+  if (actor.profileId === 'cautious_fighter') return assassinRoute(state, actor)
+  return thugRoute(state, actor.instanceId)
+}
+
 function prepareEnemy(state: Battle, actor: Unit) {
   if (fleeing(state, actor)) {
     state.travel = affordablePath(state, actor, escapePath(state, actor))
+    decision(state, actor, 'escape', state.travel.at(-1))
     return
   }
-  const route =
-    actor.profileId === 'archer'
-      ? archerRoute(state, actor)
-      : actor.profileId === 'cautious_fighter'
-        ? assassinRoute(state, actor)
-        : thugRoute(state, actor.instanceId)
-  if (!route) return
+  const route = enemyRoute(state, actor)
+  if (!route) {
+    if (actor.watch) decision(state, actor, 'holdWatch', actor.watch.hex, actor.watch.targetId)
+    return
+  }
+  const end = route.path.at(-1) ?? actor.hex
+  const target = state.units[route.targetId]
+  const { cells } = state.content
+  const reason = !canSee(state, actor.hex, target.hex) ? 'lastSeen'
+    : actor.profileId === 'archer' ? 'firingPosition'
+    : actor.profileId === 'cautious_fighter' && direction(cells[end], cells[target.hex]) === target.facing
+      ? 'rear' : 'pursue'
+  decision(state, actor, reason, end, route.targetId)
   state.enemyTarget = route.targetId
   planTravel(state, actor, route.path)
 }
@@ -227,6 +248,8 @@ function explore(state: Battle, actor: Unit, die?: RollDie) {
   inspect(state, actor)
   while (onField(actor) && actor.search && actor.movementFt >= stepCost(state, actor)) {
     const path = searchPath(state, actor)
+    if (path.length) decision(state, actor,
+      Object.values(actor.lastSeen ?? {}).includes(path.at(-1)!) ? 'lastSeen' : 'explore', path.at(-1))
     actor.search = { ...actor.search, destination: path.at(-1) }
     planTravel(state, actor, path)
     if (!state.travel?.length) {
@@ -239,17 +262,23 @@ function explore(state: Battle, actor: Unit, die?: RollDie) {
 }
 
 function waitReason(state: Battle, actor: Unit) {
-  if (state.spikes?.hexes.includes(actor.hex) && avoidsSpikes(state, actor)) return 'avoidingSpikes'
+  if (actor.watch) return 'holdWatch'
+  // Перевіряємо лише причину зупинки. Шлях без заростей не виконуємо.
+  if (avoidsSpikes(state, actor) && actor.movementFt >= stepCost(state, actor) &&
+      (!state.enemyTarget || state.spikes?.hexes.includes(actor.hex))) {
+    const clear = { ...state, spikes: undefined }
+    const path = actor.search
+      ? !actor.search.destination && searchPath(clear, actor)
+      : enemyRoute(clear, actor)?.path
+    if (path && path.length) return 'avoidingSpikes'
+  }
   if (actor.search) {
     if (!actor.search.destination) return 'searched'
     return Object.values(actor.lastSeen ?? {}).includes(actor.search.destination) ? 'searching' : 'exploring'
   }
   const target = state.enemyTarget && state.units[state.enemyTarget]
   if (!target) {
-    const known = heroes(state, actor).some(
-      (u) => actor.lastSeen?.[u.instanceId] || canSee(state, actor.hex, u.hex),
-    )
-    if (!known) return 'lostSight'
+    if (!heroes(state, actor).some((u) => canSee(state, actor.hex, u.hex))) return 'lostSight'
     return actor.profileId === 'archer' ? 'outOfReach' : 'noRoute'
   }
   if (!canSee(state, actor.hex, target.hex)) return 'searching'
@@ -318,6 +347,7 @@ export function settle(state: Battle, die?: RollDie): Battle {
         actorId: actor.instanceId,
         round: state.round,
         reason: waitReason(state, actor),
+        watchHex: actor.watch?.hex,
       })
     }
     state.enemyTarget = undefined

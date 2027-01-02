@@ -1,0 +1,33 @@
+{
+  "id": "campfire",
+  "model": "gemini-nano-banana-3",
+  "ref": "bollard",
+  "text": "You are the environment artist for Fey Warlock, a turn-based fantasy tactics game in a medieval northern port. Produce one isolated battlefield prop for a hex map. Return a single transparent RGBA PNG. If the brief requests a sprite sheet, separate the specified layers into individual cells in that PNG. No text, labels, hex grid, UI, pedestal, terrain, cast shadow, halo, scenery or figures. Leave a clear transparent margin around every element. Empty space between branches, posts and rails must be transparent.\n\nMatch a hand-painted strategy game miniature. Use an elevated orthographic camera about 30 degrees above horizontal, front and slightly right side visible, upright verticals. Warm light from upper left and cool internal shadows. Weathered oak, muted olive and pine, slate metal, natural material textures. Bold silhouette, clean edges, dark fine outlines and strong readable forms at small size. Keep the subject grounded at bottom center. If a reference is supplied, use it for scale, palette, perspective and brushwork only. Do not reproduce unrelated props. The final display width describes composition, not output resolution.\n\nOne campfire kit on a square transparent 2x2 sprite sheet with four isolated pieces in equal quadrants. Keep the middle vertical and horizontal gutters fully transparent. No divider lines. Upper left ONLY: a low elliptical ring of chunky irregular slate stones around crossed charred oak logs, ember red cracks and orange firelight on the inner stones. No flames in this quadrant. Upper right, lower left, lower right: three FLAME-ONLY sprites on transparency, without logs or rocks. Draw a coherent cluster of rich vermilion and bright orange tongues with a luminous pale golden core, tapering tips, no smoke, no sparks. Same broad base, three slightly different silhouettes: upright, curving left and shorter, curling right and taller. Each flame will sit over the same logs in the game. Center each element within its own quadrant with clear padding. Use vivid readable shapes at tiny size.\n\nFootprint: 1 hex(es) in a horizontal row. Display width: 62 px.",
+  "span": 1,
+  "width": 62,
+  "usage": {
+    "total_tokens": 3849,
+    "total_input_tokens": 1545,
+    "input_tokens_by_modality": [
+      {
+        "modality": "text",
+        "tokens": 425
+      },
+      {
+        "modality": "image",
+        "tokens": 1120
+      }
+    ],
+    "total_cached_tokens": 0,
+    "total_output_tokens": 1120,
+    "output_tokens_by_modality": [
+      {
+        "modality": "image",
+        "tokens": 1120
+      }
+    ],
+    "total_tool_use_tokens": 0,
+    "total_thought_tokens": 1184,
+    "initial_input_tokens": 1545
+  }
+}

@@ -8,6 +8,7 @@ import {
   coversToken,
   edgeBuildings,
   placementPreview,
+  shedRow,
 } from './placement.mjs'
 
 test('Крайні споруди займають тільки перший і останній ряди, кожен сарай блокує один гекс', () => {
@@ -131,4 +132,27 @@ test('Враховується перетин кола фішки з непро�
   assert.equal(intersects(41, 40), false)
   assert.equal(intersects(25, 34), false)
   assert.equal(intersects(80, 60), false)
+})
+
+test('Сарай зберігає позицію та масштаб при стикуванні з одного й обох боків', () => {
+  const texture = () => ({
+    sourceWidth: 764,
+    art: { width: 876, height: 952 },
+    roof: { width: 96, height: 47, data: [] },
+  })
+  const textures = { scale: 0.11, single: texture(), joined: texture() }
+  const row = [65, 134, 203].map((x) => ({ anchor: { x, y: 70 } }))
+  const [single] = shedRow([row[1]], textures)
+  for (const group of [row.slice(0, 2), row.slice(1), row]) {
+    const sprites = shedRow(group, textures)
+    const middle = sprites[group.indexOf(row[1])]
+    assert.deepEqual(middle.bounds, single.bounds)
+    assert.equal(middle.previewArt, single.art)
+    assert.equal(middle.bounds[0] + (textures.single.sourceWidth * textures.scale) / 2, row[1].anchor.x + 3)
+    assert.equal(middle.bounds[2], middle.art.width * textures.scale)
+    assert.equal(middle.bounds[3], middle.art.height * textures.scale)
+    assert.equal(sprites.at(-1).art, textures.single.art)
+    assert.equal(sprites[0].art, textures.joined.art)
+    assert.equal(sprites[0].roof.data, textures.joined.roof.data)
+  }
 })

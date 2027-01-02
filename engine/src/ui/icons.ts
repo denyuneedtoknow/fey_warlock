@@ -1,4 +1,7 @@
 const paths = {
+  eye: '<path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+  unseen: '<path d="M3 3l18 18M9 5q7-2 13 7l-3 4M5 8l-3 4q6 9 13 7M10 10a3 3 0 0 0 4 4"/>',
+  anchor: '<circle cx="12" cy="5" r="3"/><path d="M12 8v13M7 11h10M3 14c1 4 5 6 9 7 4-1 8-3 9-7M2 17l1-3 3 1m12 0 3-1 1 3"/>',
   save: '<path d="M4 3h12l5 5v13H3V3zM7 3v6h9V3M7 21v-8h10v8"/>',
   map: '<path d="M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6-14v17"/>',
   file: '<path d="M5 2h9l5 5v15H5zM14 2v6h5M9 15h6m-3-3v6"/>',

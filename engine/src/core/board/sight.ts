@@ -1,20 +1,23 @@
-import { onField, type Battle, type CombatEvent, type Hex, type Unit } from '../../contracts'
+import { onField, type Battle, type CombatEvent, type Content, type Hex, type Spawn, type Unit } from '../../contracts'
 import { distance, facingToward } from './hex'
 import { canSee } from './navigation'
+
+// Гекс уже видно цьому герою. Чи можна на ньому розпізнати самого ворога?
+export function detectsEnemy(content: Content, hero: Spawn, enemy: Spawn & { revealed?: boolean }) {
+  if (enemy.invisible) return false
+  const { cells, profiles } = content
+  if (enemy.revealed || !profiles[enemy.profileId].features?.shadow_strike) return true
+  const sector = (facingToward(cells[hero.hex], cells[enemy.hex]) - hero.facing + 6) % 6
+  return sector === 5 || sector === 0 || sector === 1
+}
 
 export function seenByHeroes(state: Battle, enemy: Unit) {
   if (enemy.side !== 'enemies' || !onField(enemy)) return false
   if (Object.values(state.units).some(hero => hero.scentedEnemies?.includes(enemy.instanceId))) return true
-  if (enemy.invisible) return false
-  const { cells, profiles } = state.content
-  const concealed = !enemy.revealed && profiles[enemy.profileId].features?.shadow_strike
-  return Object.values(state.units).some((hero) => {
-    if (hero.side !== 'heroes' || !onField(hero) || !canSee(state, hero.hex, enemy.hex)) return false
-    if (!concealed) return true
-    // Той самий герой повинен бачити гекс і дивитися в його бік.
-    const sector = (facingToward(cells[hero.hex], cells[enemy.hex]) - hero.facing + 6) % 6
-    return sector === 5 || sector === 0 || sector === 1
-  })
+  return Object.values(state.units).some((hero) =>
+    hero.side === 'heroes' && onField(hero) && canSee(state, hero.hex, enemy.hex) &&
+    detectsEnemy(state.content, hero, enemy),
+  )
 }
 
 export function visibleEnemyIds(state: Battle) {

@@ -426,3 +426,37 @@ test.each([false, true])('кожен видимий крок у шипах по�
   fx.update(1000)
   expect(label.destroy).toHaveBeenCalledTimes(2)
 })
+
+test.each([false, true])('зупинка через шипи показує «!» тільки видимому ворогу, зменшений рух %s', (reduced) => {
+  vi.stubGlobal('matchMedia', () => ({ matches: reduced }))
+  const wait = { kind: 'wait', actorId: 'thug_1', round: 1, reason: 'avoidingSpikes' } as const
+  const current = {
+    ...gameWith(20, 1, 1, 1, 1).view,
+    events: [wait, { ...wait, actorId: 'archer_1', visible: false }, { ...wait, reason: 'noRoute' as const }],
+  }
+  const queue = new BoardEvents()
+  const plan = queue.take(current, false)!
+  expect(plan.steps).toMatchObject([{ kind: 'hesitate', actorId: 'thug_1', to: 'I5' }])
+  expect(queue.take(current, false)!.steps).toHaveLength(0)
+  expect(queue.take({ ...current, events: [{ ...wait, round: 2 }] }, false)!.steps).toHaveLength(1)
+  const label = {
+    setOrigin: vi.fn().mockReturnThis(), setScale: vi.fn().mockReturnThis(),
+    setDepth: vi.fn().mockReturnThis(), setAlpha: vi.fn(), destroy: vi.fn(),
+  }
+  const text = vi.fn(() => label)
+  const scene = { add: { graphics: brush, text } } as unknown as Scene
+  const setPosition = vi.fn(), health = vi.fn()
+  const tokens = new Map([['thug_1', { setPosition } as unknown as GameObjects.Container]])
+  const fx = new CombatEffects(scene, new Map([['I5', { x: 300, y: 200 }]]), tokens, 1, health)
+  fx.play(plan, true, vi.fn())
+  fx.update(30)
+  if (!reduced) expect(setPosition.mock.calls.at(-1)![0]).toBeGreaterThan(300)
+  fx.update(400)
+  expect(text).toHaveBeenCalledOnce()
+  expect(text.mock.calls[0]).toContain('!')
+  if (reduced) expect(setPosition).not.toHaveBeenCalled()
+  else expect(setPosition).toHaveBeenLastCalledWith(300, 200)
+  expect(health).not.toHaveBeenCalled()
+  fx.update(1000)
+  expect(label.destroy).toHaveBeenCalledOnce()
+})

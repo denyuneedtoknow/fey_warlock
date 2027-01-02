@@ -1,0 +1,12 @@
+{
+  "oak": "A gnarled oak with a round green canopy, a stout trunk and exposed roots.",
+  "coastal_pine": "A windswept blue-green coastal pine with an angled trunk and clearly visible roots.",
+  "bramble": "A dense low bramble bush with thorns and a few clusters of red berries.",
+  "campfire": "One campfire kit on a square transparent 2x2 sprite sheet with four isolated pieces in equal quadrants. Keep the middle vertical and horizontal gutters fully transparent. No divider lines. Upper left ONLY: a low elliptical ring of chunky irregular slate stones around crossed charred oak logs, ember red cracks and orange firelight on the inner stones. No flames in this quadrant. Upper right, lower left, lower right: three FLAME-ONLY sprites on transparency, without logs or rocks. Draw a coherent cluster of rich vermilion and bright orange tongues with a luminous pale golden core, tapering tips, no smoke, no sparks. Same broad base, three slightly different silhouettes: upright, curving left and shorter, curling right and taller. Each flame will sit over the same logs in the game. Center each element within its own quadrant with clear padding. Use vivid readable shapes at tiny size.",
+  "fence": "Two upright square posts linked by two stout horizontal oak rails, iron nails. Straight frontal elevation, both posts level, width to height about 1.6.",
+  "broken_fence": "A broken fence with two square posts, two horizontal rails snapped in the middle, exposed splinters. Frontal view, both posts level, width to height about 1.6.",
+  "sea_buckthorn": "A sea buckthorn shrub with narrow silver sage leaves and orange berries.",
+  "overturned_boat": "An upside-down clinker-built rowing boat with russet planks and an iron band. Keel on top, hull facing up, no interior. Long axis horizontal, about 2.6 times wider than tall.",
+  "lobster_traps": "A compact stack of wooden lobster traps draped with teal fishing net and cork floats.",
+  "bollard": "A short thick oak mooring bollard wrapped with a coil of hemp rope and iron bands."
+}

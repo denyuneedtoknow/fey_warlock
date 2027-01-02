@@ -1,13 +1,24 @@
 {
   "$schema": "../schemas/terrain-catalog.schema.json",
   "terrain": {
-    ".": { "name": "Бруківка", "blocksMovement": false, "blocksSight": false }
+    ".": { "name": "Бруківка", "blocksMovement": false, "blocksSight": false },
+    "s": { "name": "Пісок", "blocksMovement": false, "blocksSight": false }
   },
   "objects": {
     "house": { "name": "Будинок", "blocksMovement": true, "blocksSight": true },
     "cart": { "name": "Віз", "blocksMovement": true, "blocksSight": true },
     "barrels": { "name": "Бочки", "blocksMovement": true, "blocksSight": true },
-    "bales": { "name": "Тюки", "blocksMovement": true, "blocksSight": true }
+    "bales": { "name": "Тюки", "blocksMovement": true, "blocksSight": true },
+    "oak": { "name": "Дуб", "blocksMovement": true, "blocksSight": true, "sprite": { "width": 108, "base": 27 } },
+    "coastal_pine": { "name": "Прибережна сосна", "blocksMovement": true, "blocksSight": true, "sprite": { "width": 108, "base": 27 } },
+    "bramble": { "name": "Колючий кущ", "blocksMovement": true, "blocksSight": false, "sprite": { "width": 76, "base": 26 } },
+    "campfire": { "name": "Вогнище", "blocksMovement": true, "blocksSight": false, "sprite": { "width": 62, "base": 23 } },
+    "sea_buckthorn": { "name": "Обліпиха", "blocksMovement": true, "blocksSight": false, "sprite": { "width": 76, "base": 26 } },
+    "fence": { "name": "Паркан", "blocksMovement": true, "blocksSight": false, "sprite": { "width": 70, "base": 20 } },
+    "broken_fence": { "name": "Зламаний паркан", "blocksMovement": true, "blocksSight": false, "sprite": { "width": 70, "base": 20 } },
+    "overturned_boat": { "name": "Перевернутий човен", "blocksMovement": true, "blocksSight": false, "hexes": 2, "sprite": { "width": 130, "base": 25 } },
+    "lobster_traps": { "name": "Рибальські пастки", "blocksMovement": true, "blocksSight": false, "sprite": { "width": 61, "base": 21 } },
+    "bollard": { "name": "Швартовний кнехт", "blocksMovement": true, "blocksSight": false, "sprite": { "width": 39, "base": 20 } }
   },
   "decorations": {
     "grass": { "name": "Трава" },

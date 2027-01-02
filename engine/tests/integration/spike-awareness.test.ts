@@ -3,6 +3,7 @@ import { apply, createBattle } from '../../src/core'
 import { advance } from '../../src/core/battle/initiative'
 import { settle } from '../../src/core/battle/turns'
 import { relocate } from '../../src/core/board/sight'
+import { canSee } from '../../src/core/board/navigation'
 import { pushThrough, spotSpikes } from '../../src/core/combat/hazards'
 import { newMap, openMap, paint, place } from '../../src/editor/model'
 
@@ -132,4 +133,34 @@ test('Вбивця з 1 HP тікає через відомі шипи, гине
   expect(next.events.filter(e => e.kind === 'thorns')).toHaveLength(1)
   expect(next.events.some(e => e.kind === 'escape')).toBe(false)
   expect(next.victory).toBe(true)
+})
+
+test.each([false, true])('шипи перекривають шлях здалеку, є суцільний паркан %s', (wall) => {
+  const map = newMap()
+  place(map, 'B7', 'shyp')
+  place(map, 'J5', 'thug')
+  for (const hex of ['F1', 'F2', 'F8']) paint(map, hex, 'fence')
+  // Від H5 до B5 шість гексів. Головоріз бачить Діоніса, хоч пройти не може.
+  if (wall) for (let row = 1; row <= 8; row++) paint(map, 'H' + row, 'fence')
+  const state = apply(createBattle(openMap(map).content, [20, 1, 10]), cast).state
+  expect(canSee(state, 'J5', 'B5')).toBe(true)
+  expect(state.spikes!.awareness.thug_1).toBe('known')
+  expect(state.spikes!.hexes).not.toContain('J5')
+  const next = settle(advance(state))
+  expect(next.units.thug_1.hex).toBe('J5')
+  expect(next.events.at(-1)).toMatchObject({ kind: 'wait', reason: wall ? 'noRoute' : 'avoidingSpikes' })
+})
+
+test('за дальнім парканом Головоріз бачить шипи, але втрачає героїв і починає пошук', () => {
+  const map = newMap()
+  place(map, 'B7', 'shyp')
+  place(map, 'J5', 'thug')
+  for (let row = 1; row <= 8; row++) paint(map, 'I' + row, 'fence')
+  const state = apply(createBattle(openMap(map).content, [20, 1, 10]), cast).state
+  expect(state.spikes!.awareness.thug_1).toBe('known')
+  expect(canSee(state, 'J5', 'B5')).toBe(false)
+  expect(canSee(state, 'J5', 'B7')).toBe(false)
+  const next = settle(advance(state))
+  expect(next.events).toContainEqual(expect.objectContaining({ kind: 'search', reason: 'alone' }))
+  expect(next.units.thug_1.hex).not.toBe('J5')
 })

@@ -1,9 +1,10 @@
-import { emptyMap } from '../content/map'
+import { emptyMap, objectHexes } from '../content/map'
 import { readEncounter, readMap, sources, type Encounter, type Placement } from '../content'
-import type { Content, Hex, MapObjectId } from '../contracts'
+import type { Content, Hex, MapObjectId, Side, Spawn, Terrain } from '../contracts'
 import type { DraftOrder } from './orders'
 import { prepareBattle } from '../core'
-import { direction, distance, visible } from '../core/board/hex'
+import { direction, distance, sightObstacle, visible, visibleAcross } from '../core/board/hex'
+import { detectsEnemy } from '../core/board/sight'
 import { destinations } from '../core/board/navigation'
 
 export const width = 12,
@@ -31,31 +32,70 @@ export function newMap(): Encounter {
   return map
 }
 
-export type TileBrush = '.' | MapObjectId | 'litHouse'
+export type TileBrush = Terrain | MapObjectId | 'litHouse'
 
-export function paint(map: Encounter, hex: Hex, brush: TileBrush) {
+export function isGround(id: string): id is Terrain {
+  return Object.hasOwn(sources.terrainCatalog.terrain, id)
+}
+
+export function objectAt(map: Encounter, hex: Hex) {
+  return map.map.objects.find((o) => objectHexes(o.id, o.hex).includes(hex))
+}
+
+export function paint(map: Encounter, hex: Hex, brush: TileBrush | 'erase') {
   const { terrain, objects, decorations } = map.map
-  if (at(map, hex) || !terrain[Number(hex.slice(1)) - 1]?.[hex.charCodeAt(0) - 65]) return
+  if (isGround(brush)) {
+    const r = Number(hex.slice(1)) - 1
+    const col = hex.charCodeAt(0) - 65
+    const row = terrain[r]
+    if (!row?.[col]) return 'Гекс за межами мапи.'
+    terrain[r] = row.slice(0, col) + brush + row.slice(col + 1)
+    return
+  }
   const lit = brush === 'litHouse'
-  const id = lit ? 'house' : brush === '.' ? undefined : brush
-  const existing = objects.findIndex((o) => o.hex === hex)
+  const id = lit ? 'house' : brush === 'erase' ? undefined : brush
+  const existing = objectAt(map, hex)
   const lantern = decorations.findIndex((d) => d.hex === hex && d.id === 'lantern')
-  if (objects[existing]?.id === id && lantern >= 0 === lit) return
-  if (
-    map.enemies.some((e) =>
-      e.orders?.some((o) =>
-        o.action === 'route' ? o.path.includes(hex) : 'hex' in o && o.hex === hex,
-      ),
+  if (existing?.id === id && lantern >= 0 === lit) return
+  const tiles = id ? objectHexes(id, hex) : [hex]
+  for (const h of tiles) {
+    if (!terrain[Number(h.slice(1)) - 1]?.[h.charCodeAt(0) - 65]) return 'Об’єкт виходить за межі мапи.'
+    if (at(map, h)) return 'На ' + h + ' стоїть персонаж.'
+    if (tiles.length > 1 && objectAt(map, h)) return 'Для човна потрібні два вільні гекси.'
+    if (
+      id &&
+      map.enemies.some((e) =>
+        e.orders?.some((o) => (o.action === 'route' ? o.path.includes(h) : 'hex' in o && o.hex === h)),
+      )
     )
-  )
-    return 'Цей гекс є ціллю наказу. Спершу змініть наказ.'
-  if (id) {
-    if (existing >= 0) objects[existing].id = id
-    else objects.push({ id, hex })
-  } else if (existing >= 0) objects.splice(existing, 1)
+      return 'Цей гекс є ціллю наказу. Спершу змініть наказ.'
+  }
+  if (existing) {
+    if (id) Object.assign(existing, { id, hex })
+    else objects.splice(objects.indexOf(existing), 1)
+  } else if (id) objects.push({ id, hex })
   if (lit && lantern < 0) decorations.push({ id: 'lantern', hex })
   if (!lit && lantern >= 0) decorations.splice(lantern, 1)
-  for (const p of map.enemies) if (p.openingPath?.includes(hex)) delete p.openingPath
+  for (const p of map.enemies) if (p.openingPath?.some((h) => tiles.includes(h))) delete p.openingPath
+}
+
+export function moveObject(map: Encounter, from: Hex, to: Hex) {
+  const item = objectAt(map, from)
+  if (!item || item.hex === to) return
+  if (
+    objectHexes(item.id, to).some((h) => {
+      const other = objectAt(map, h)
+      return other && other !== item
+    })
+  )
+    return 'Оберіть вільне місце для об’єкта.'
+  const lit = map.map.decorations.some((d) => d.hex === item.hex && d.id === 'lantern')
+  const copy = structuredClone(map)
+  paint(copy, item.hex, 'erase')
+  const error = paint(copy, to, lit ? 'litHouse' : (item.id as MapObjectId))
+  if (error) return error
+  map.map = copy.map
+  map.enemies = copy.enemies
 }
 
 export function place(map: Encounter, hex: Hex, profileId: string, moving?: Placement) {
@@ -97,10 +137,36 @@ export function routeStep(content: Content, enemy: Placement, draft: DraftOrder,
   else draft.path = [...path, hex]
 }
 
+// Огляд на старті, до ініціативи, розкриття Вбивці та застосування Нюху.
+export function previewSight(content: Content, scope: Side | Placement) {
+  const { cells, spawns } = content
+  const observers = spawns.filter((p) =>
+    typeof scope === 'string' ? p.side === scope : p.instanceId === scope.instanceId,
+  )
+  const side = typeof scope === 'string' ? scope : observers[0].side
+  const terrain = Object.values(cells)
+  const obstacles = terrain.filter(sightObstacle)
+  const seen = new Map<Hex, Spawn[]>()
+  for (const cell of terrain) {
+    const viewers = observers.filter((p) => visibleAcross(cells[p.hex], cell, obstacles))
+    if (viewers.length) seen.set(cell.hex, viewers)
+  }
+  const targets = new Map(spawns.filter((p) => p.side !== side).map((p) => [p.hex, p]))
+  const spotted = new Map<Hex, Spawn[]>()
+  for (const target of targets.values()) {
+    const viewers = seen.get(target.hex)?.filter((p) =>
+      p.side === 'enemies' || detectsEnemy(content, p, target),
+    )
+    if (viewers?.length) spotted.set(target.hex, viewers)
+  }
+  return { side, seen, spotted, targets }
+}
+
 export type Layer = 'sight' | 'move' | 'attack'
 export function overlay(content: Content, unit: Placement, layer: Layer) {
   const { cells, profiles, hexSizeFt } = content
   const profile = profiles[unit.profileId]
+  if (layer === 'sight') return new Set(previewSight(content, unit).seen.keys())
   const result = new Set<Hex>()
   if (layer === 'move') {
     const state = prepareBattle(
@@ -124,7 +190,7 @@ export function overlay(content: Content, unit: Placement, layer: Layer) {
     const origin = cells[unit.hex]
     for (const cell of Object.values(cells)) {
       if (cell.blocksMovement || cell === origin) continue
-      if (layer === 'attack' && distance(origin, cell) * hexSizeFt > range) continue
+      if (distance(origin, cell) * hexSizeFt > range) continue
       if (visible(origin, cell, cells)) result.add(cell.hex)
     }
   }

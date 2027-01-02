@@ -12,11 +12,13 @@ type AttackCue = Attack & SightChange & {
   hiddenSource?: boolean
 }
 type ThornCue = { kind: 'thorns'; targetId: string; to: Hex; damage: number }
+type HesitationCue = { kind: 'hesitate'; actorId: string; to: Hex }
 type Sight = string[]
 type SightChange = { sight?: [Sight, Sight] }
 type Action =
   | AttackCue
   | ThornCue
+  | HesitationCue
   | { kind: 'reveal'; sight: [Sight, Sight] }
   | { kind: 'rage'; actorId: string }
   | (Omit<Extract<CombatEvent, { kind: 'mistyStep' }>, 'sight'> & SightChange)
@@ -61,6 +63,16 @@ function planEffects(events: CombatEvent[], view: View) {
   for (const [eventIndex, event] of events.entries()) {
     if (event.kind === 'strike' && event.melee.sight)
       add({ kind: 'reveal', sight: event.melee.sight }, 0)
+    if (event.kind === 'wait' && event.reason === 'avoidingSpikes' && event.visible !== false) {
+      const to = lastHexes.get(event.actorId) ?? view.participants.find((u) => u.instanceId === event.actorId)?.hex
+      if (!to) continue
+      const last = steps.at(-1)
+      // Після першої рани даємо числу шкоди піднятися над фішкою.
+      const start = last?.kind === 'hesitate' ? last.start
+        : last?.kind === 'thorns' && last.targetId === event.actorId ? time + 320 : time
+      add({ kind: 'hesitate', actorId: event.actorId, to }, 360, start)
+      continue
+    }
     if (event.kind === 'rage') {
       if (event.visible === false) continue
       // Кілька Стрільців реагують на одну загибель одночасно.
@@ -320,18 +332,19 @@ export class CombatEffects {
     this.layer.lineStyle(3, 0xff382e, pulse).strokeCircle(x, y, 24 * zoom)
   }
 
-  private label(hit: AttackCue | ThornCue, reduced: boolean) {
+  private label(hit: AttackCue | ThornCue | HesitationCue, reduced: boolean) {
     const { x, y } = this.positions.get(hit.to)!
-    const source = hit.kind === 'thorns' || hit.hiddenSource ? { x, y } : this.positions.get(hit.from)!
+    const warning = hit.kind === 'hesitate'
+    const source = hit.kind !== 'attack' || hit.hiddenSource ? { x, y } : this.positions.get(hit.from)!
     const shift = source.y < y && Math.abs(source.x - x) < 50 ? Math.sign(x - source.x) * 22 : 0
     const top = y - 40
     const text = this.scene.add
-      .text((x + shift) * this.scale, top * this.scale, hit.damage ? '−' + hit.damage + 'hp' : 'Промах', {
+      .text((x + shift) * this.scale, top * this.scale, warning ? '!' : hit.damage ? '−' + hit.damage + 'hp' : 'Промах', {
         fontFamily: 'IBM Plex Mono, monospace',
         fontStyle: 'bold',
-        fontSize: hit.damage ? '18px' : '16px',
+        fontSize: warning ? '26px' : hit.damage ? '18px' : '16px',
         resolution: this.scale,
-        color: hit.damage ? '#ff554f' : '#f2dfb4',
+        color: warning ? '#ffd362' : hit.damage ? '#ff554f' : '#f2dfb4',
         stroke: '#120e14',
         strokeThickness: 4,
       })
@@ -382,7 +395,8 @@ export class CombatEffects {
     }
     if (!plan.steps.length) return finish()
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      for (const step of plan.steps) if (step.kind === 'attack' || step.kind === 'thorns') this.label(step, true)
+      for (const step of plan.steps)
+        if (step.kind === 'attack' || step.kind === 'thorns' || step.kind === 'hesitate') this.label(step, true)
       return finish()
     }
     for (const [id, hex] of plan.startHexes) this.position(id, this.positions.get(hex)!)
@@ -433,6 +447,13 @@ export class CombatEffects {
       if (step.kind === 'thorns') {
         if (before < step.start) this.label(step, false)
         flash = { hit: step, age: elapsed }
+        continue
+      }
+      if (step.kind === 'hesitate') {
+        if (before <= step.start && run.elapsed > step.start) this.label(step, false)
+        const { x, y } = this.positions.get(step.to)!
+        const t = elapsed / step.duration
+        this.position(step.actorId, { x: x + 3.5 * Math.sin(6 * Math.PI * t) * (1 - t), y })
         continue
       }
       if (step.kind === 'rage') {

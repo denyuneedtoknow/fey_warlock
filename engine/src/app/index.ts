@@ -1,5 +1,6 @@
 import type { Content, Hex, Command, Battle, BlastChoice, Die, RollSpec } from '../contracts'
 import { enemyPortraits } from '../content/portraitIds'
+import { battleLog } from './battleLog'
 import { growthInfo } from '../core/spells/growth'
 import { scentTargets } from '../core/board/scent'
 import { seenByHeroes } from '../core/board/sight'
@@ -68,6 +69,7 @@ export function session(
   rollDie: (sides: Die) => number = (sides) => Math.floor(Math.random() * sides) + 1,
   { waitForStart = false } = {},
 ) {
+  const journal = battleLog()
   const prepare = (attemptId: number) => {
     const spawns = content.spawns.map((spawn) => {
       const options = enemyPortraits[spawn.profileId]
@@ -83,11 +85,14 @@ export function session(
       content.spawns.map(() => rollDie(20)),
       attemptId,
     )
+    initial.diagnostics = []
+    journal.reset(initial)
     return waitForStart ? initial : autoRoll(startBattle(initial))
   }
   // Збираємо наслідки команди разом з автоматичними кидками ворогів.
   // Кидок за героя завжди чекає на введення, зокрема під час чужого ходу.
-  function autoRoll(state: Battle): Battle {
+  function autoRoll(state: Battle, before?: Battle, command?: Command): Battle {
+    journal.record(state, before, command)
     const events = [...state.events]
     const skipped = [...state.skipped]
     while (state.melee || state.retreatCheck) {
@@ -102,6 +107,7 @@ export function session(
       )
       if (!result.ok) throw new Error(result.reason)
       state = result.state
+      journal.record(state)
       events.push(...state.events)
       skipped.push(...state.skipped)
     }
@@ -114,7 +120,7 @@ export function session(
   function dispatch(command: Command) {
     const result = apply(battle, command, rollDie)
     if (!result.ok) return result.reason
-    battle = autoRoll(result.state)
+    battle = autoRoll(result.state, battle, command)
     current = view(battle)
     planned = undefined
   }
@@ -234,6 +240,7 @@ export function session(
     planned = undefined
   }
   return {
+    qaLog: () => journal.exportText(battle),
     get view() {
       return current
     },

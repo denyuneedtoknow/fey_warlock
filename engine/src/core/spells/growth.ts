@@ -1,5 +1,5 @@
 import { onField, type Battle, type Hex, type Unit } from '../../contracts'
-import { distance, visibleAcross } from '../board/hex'
+import { distance, sightObstacle, visibleAcross } from '../board/hex'
 import { canSee } from '../board/navigation'
 
 export function growthInfo(state: Battle) {
@@ -22,7 +22,7 @@ export function growthInfo(state: Battle) {
   if (!blocked) {
     const from = content.cells[actor.hex]
     const cells = Object.values(content.cells)
-    const obstacles = cells.filter(cell => cell.blocksSight)
+    const obstacles = cells.filter(sightObstacle)
     const ground = cells.filter(cell => !cell.blocksMovement)
     for (const center of ground) {
       if (distance(from, center) * content.hexSizeFt > spell.rangeFt || !visibleAcross(from, center, obstacles)) continue

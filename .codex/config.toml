@@ -1,2 +1,20 @@
 model = "gpt-6.3-astra"
 model_reasoning_effort = "high"
+
+[features]
+image_generation = false
+
+[mcp_servers.fey_gemini]
+command = "sh"
+args = ["-c", 'exec sh "$(git rev-parse --show-toplevel)/tools/gemini-mcp/start.sh"']
+tool_timeout_sec = 360
+enabled_tools = ["preview_changes", "release_notes", "qa_review", "artist_generate"]
+
+[mcp_servers.fey_gemini.tools.release_notes]
+approval_mode = "prompt"
+
+[mcp_servers.fey_gemini.tools.qa_review]
+approval_mode = "prompt"
+
+[mcp_servers.fey_gemini.tools.artist_generate]
+approval_mode = "prompt"

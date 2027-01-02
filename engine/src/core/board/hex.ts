@@ -49,12 +49,24 @@ export function visible(from: Cell, to: Cell, cells: Record<Hex, Cell>) {
   return visibleAcross(from, to, Object.values(cells))
 }
 
+export function sightObstacle(cell: Cell) {
+  return cell.blocksSight || cell.blocksMovement
+}
+
+const visibleHexesAfterBlindSpot = 5
+
 // Обрізаємо відрізок між центрами шістьма гранями кожної перешкоди.
-// Дотик до вершини не блокує. На спільному ребрі потрібні дві стіни.
+// Дотик до вершини не блокує. Для повного перекриття ребра потрібні дві стіни.
 export function visibleAcross(from: Cell, to: Cell, obstacles: readonly Cell[]) {
   const edges: [number, number][] = []
   for (const cell of obstacles) {
-    if (!cell.blocksSight) continue
+    if (!sightObstacle(cell)) continue
+    if (!cell.blocksSight) {
+      // Вогнище має ту саму дальню межу огляду, але залишає перший гекс видимим.
+      const beyond = distance(cell, to)
+      const blindSpot = beyond === 1 && cell.object !== 'campfire'
+      if (!blindSpot && beyond <= 1 + visibleHexesAfterBlindSpot) continue
+    }
     let start = 0,
       end = 1,
       alongEdge = false
@@ -71,7 +83,8 @@ export function visibleAcross(from: Cell, to: Cell, obstacles: readonly Cell[]) 
       } else if (offset === 1) alongEdge = true
     }
     if (end <= start) continue
-    if (!alongEdge || edges.some(([lo, hi]) => lo < end && hi > start)) return false
+    // Тінь низького укриття охоплює і промінь уздовж його ребра.
+    if (!cell.blocksSight || !alongEdge || edges.some(([lo, hi]) => lo < end && hi > start)) return false
     edges.push([start, end])
   }
   return true

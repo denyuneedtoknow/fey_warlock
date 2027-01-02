@@ -1,14 +1,23 @@
 import { readMap, sources, type Encounter, type Placement } from '../content'
+import port from '../../../content/encounters/port.json'
+import { objectHexes } from '../content/map'
 import { mount } from '../ui'
+import { icon } from '../ui/icons'
+import type { Side } from '../contracts'
+import { fadedTrees } from '../ui/port'
 import { portraitOptions } from '../ui/portraits'
 import {
   at,
   History,
+  isGround,
+  moveObject,
   newMap,
+  objectAt,
   openMap,
   overlay,
   paint,
   place,
+  previewSight,
   roster,
   routeStartError,
   routeStep,
@@ -61,7 +70,10 @@ export function mountEditor(root: HTMLElement, libraryNotice = '') {
   })
   let tool = 'select'
   let selected: Placement | undefined
-  let layer: Layer | undefined
+  let selectedObject: string | undefined
+  const observer = get<HTMLSelectElement>('.ed-sight select')
+  let layer: Layer | Side | undefined
+  let sight: ReturnType<typeof previewSight> | undefined
   let stroke: { pointer: number; tool: string; x: number; y: number } | undefined
 
   function message(text: string, error = false) {
@@ -77,10 +89,20 @@ export function mountEditor(root: HTMLElement, libraryNotice = '') {
     }
   }
   function choose(next = 'select', unit?: Placement) {
+    if (tool === 'overturned_boat') highlightBoat()
     tool = next
     selected = unit
+    selectedObject = undefined
     draft = undefined
-    layer = undefined
+    if (layer !== 'heroes' && layer !== 'enemies' && !(unit && layer === 'sight')) layer = undefined
+  }
+
+  function palette(port: boolean) {
+    get('.ed-city').hidden = port
+    get('.ed-port').hidden = !port
+    for (const button of editor.querySelectorAll<HTMLElement>('[data-palette]'))
+      button.setAttribute('aria-pressed', String(button.dataset.palette === (port ? 'port' : 'city')))
+    choose()
   }
 
   function hint() {
@@ -96,13 +118,22 @@ export function mountEditor(root: HTMLElement, libraryNotice = '') {
         : 'Клацніть гекс на полі й збережіть наказ. На ходах без наказів діє звичайний ШІ.'
     if (layer === 'move') return 'Базовий рух за хід без Ривка й телепортації.'
     if (layer === 'attack') return 'Гекси в межах видимості та максимальної дальності атаки з цієї позиції.'
-    if (layer === 'sight') return 'Видимі гекси з поточної позиції.'
-    if (selected) return 'Клік на бруківці перемістить персонажа. Esc знімає вибір.'
-    if (tool === 'select') return 'Виберіть персонажа на полі або інструмент. ПКМ стирає об’єкт.'
+    if (layer === 'sight') return 'Клік на іншій фішці змінить огляд. Клік на вільному гексі перемістить фішку.'
+    if (sight && tool === 'select' && !selectedObject)
+      return 'Темні гекси поза оглядом. Перекреслене око позначає непомічену ціль.'
+    if (selected) return 'Клік на вільному гексі перемістить персонажа. Esc знімає вибір.'
+    if (selectedObject) return 'Оберіть нове місце об’єкта. Для човна вкажіть лівий гекс. Esc скидає вибір.'
+    if (tool === 'select')
+      return 'Клацніть персонажа або об’єкт, потім вільний гекс для переміщення. ПКМ стирає.'
     if (tool === 'erase') return 'Проведіть по полю, щоб стерти перешкоди або ворогів.'
     if (tool === 'house') return 'Поставте будинок без ліхтаря або клацніть наявний, щоб прибрати ліхтар.'
     if (tool === 'litHouse')
       return 'Поставте будинок або додайте ліхтар до наявного. Ліхтар буде з боку, вільного від трави.'
+    if (tool === 'overturned_boat')
+      return 'Оберіть лівий із двох вільних гексів. ПКМ по будь-якій половині прибере човен.'
+    if (isGround(tool)) return 'Проведіть по гексах, щоб змінити покриття. Об’єкти й персонажі залишаться на місці.'
+    if (tool === 'fence' || tool === 'broken_fence')
+      return 'Сусідні секції з’єднаються. Для огорожі згори вниз ставте їх у тій самій колонці.'
     if (isTileBrush(tool)) return 'Затисніть ЛКМ, щоб малювати. ПКМ стирає. Ctrl / ⌘ Z скасовує.'
     return Object.hasOwn(sources.heroes, tool)
       ? 'Оберіть новий гекс героя.'
@@ -113,15 +144,63 @@ export function mountEditor(root: HTMLElement, libraryNotice = '') {
     const unit = at(history.current, hex)
     const tile = unit ? content.profiles[unit.profileId].name : tileLabel(content.cells[hex])
     get('.ed-info strong').textContent = hex + ' · ' + tile
+    if (sight && !stroke) info.textContent = sightLabel(hex)
   }
+
+  function sightLabel(hex: string) {
+    if (!sight) return ''
+    if (!sight.seen.has(hex)) return 'Поза зоною видимості'
+    const target = sight.targets.get(hex)
+    const viewers = target ? sight.spotted.get(hex) : sight.seen.get(hex)
+    if (!viewers) return target?.invisible
+      ? 'Гекс видно, але ворог невидимий.'
+      : 'Гекс видно. Щоб помітити Вбивцю, поверніть героя в його бік.'
+    const names = viewers.slice(0, 3).map((p) => content.profiles[p.profileId].name + ' (' + p.hex + ')')
+    const others = viewers.length > 3 ? ' та ще ' + (viewers.length - 3) : ''
+    return (viewers.length === 1 ? 'Бачить ' : 'Бачать ') + names.join(', ') + others
+  }
+
+  function observerOption(name: string, value: string) {
+    const option = document.createElement('option')
+    option.value = value
+    option.textContent = name
+    return option
+  }
+
+  function renderSight(map: Encounter) {
+    const team = layer === 'heroes' || layer === 'enemies' ? layer : undefined
+    const scope = team ?? (layer === 'sight' ? selected : undefined)
+    sight = scope && previewSight(content, scope)
+    board.dataset.sight = sight?.side ?? ''
+    for (const button of editor.querySelectorAll<HTMLButtonElement>('.ed-sight button')) {
+      button.disabled = !!draft || (button.dataset.sight === 'enemies' && !map.enemies.length)
+      button.setAttribute('aria-pressed', String(button.dataset.sight === (sight ? layer : 'off')))
+    }
+    observer.disabled = !!draft
+    observer.replaceChildren(observerOption('Окрема фішка', ''), ...roster(map).map((p) =>
+      observerOption(content.profiles[p.profileId].name + ' · ' + p.hex, p.instanceId),
+    ))
+    observer.value = layer === 'sight' && selected ? selected.instanceId : ''
+    get('.ed-sight output').textContent = sight
+      ? (sight.side === 'heroes' ? 'Видно ворогів ' : 'Видно героїв ') + sight.spotted.size + ' із ' + sight.targets.size
+      : ''
+  }
+
+  observer.addEventListener('change', () => {
+    const unit = roster(history.current).find((p) => p.instanceId === observer.value)
+    choose('select', unit)
+    layer = unit ? 'sight' : undefined
+    render()
+  })
 
   let terrainKey = ''
   function terrain(refresh = false) {
-    const key = JSON.stringify(history.current.map)
+    if (refresh) content.cells = readMap(history.current.map)
+    const faded = fadedTrees(Object.values(content.cells), new Set(roster(history.current).map((p) => p.hex)))
+    const key = JSON.stringify([history.current.map, ...faded])
     if (key === terrainKey) return
     terrainKey = key
-    if (refresh) content.cells = readMap(history.current.map)
-    drawTerrain(canvas, content)
+    drawTerrain(canvas, content, faded)
   }
 
   function checkOrder() {
@@ -154,7 +233,10 @@ export function mountEditor(root: HTMLElement, libraryNotice = '') {
     content = openMap(map, true).content
     terrain()
     if (selected && !roster(map).includes(selected)) choose()
-    const zone = draft?.action === 'watch' ? 'attack' : layer
+    if (layer === 'enemies' && !map.enemies.length) layer = undefined
+    renderSight(map)
+    const individual = layer === 'heroes' || layer === 'enemies' ? undefined : layer
+    const zone = draft?.action === 'watch' ? 'attack' : individual === 'sight' ? undefined : individual
     const area = selected && zone ? overlay(content, selected, zone) : undefined
     const path = draft?.action === 'route' ? draft.path : !draft && !layer ? selected?.openingPath : undefined
     for (const button of cells) {
@@ -162,15 +244,23 @@ export function mountEditor(root: HTMLElement, libraryNotice = '') {
       const unit = at(map, hex)
       const step = path?.indexOf(hex) ?? -1
       const label = unit ? content.profiles[unit.profileId].name : tileLabel(content.cells[hex])
-      button.setAttribute('aria-label', hex + ' · ' + label + (step >= 0 ? ' · Крок ' + (step + 1) : ''))
-      button.classList.toggle('ed-selected', !!unit && unit === selected)
+      const detail = sightLabel(hex)
+      const hidden = sight && sight.targets.has(hex) && !sight.spotted.has(hex)
+      button.setAttribute('aria-label', hex + ' · ' + label + (step >= 0 ? ' · Крок ' + (step + 1) : '') +
+        (detail ? ' · ' + detail : ''))
+      button.classList.toggle('ed-lit', !!sight?.seen.has(hex))
+      button.classList.toggle('ed-fog', !!sight && !sight.seen.has(hex))
+      button.classList.toggle('ed-unseen', !!hidden)
+      const anchor = content.cells[hex].objectAnchor ?? hex
+      button.classList.toggle('ed-selected', (!!unit && unit === selected) || selectedObject === anchor)
       button.classList.toggle('ed-route', step >= 0)
       button.classList.toggle(
         'ed-ordered',
         !!draft && (draft.action === 'watch' || draft.action === 'move') && draft.hex === hex,
       )
       button.classList.toggle('ed-zone', !!area?.has(hex))
-      button.innerHTML = (unit ? token(unit) : '') + (step >= 0 ? `<span>${step + 1}</span>` : '')
+      button.classList.toggle('ed-fire', content.cells[hex].object === 'campfire')
+      button.innerHTML = (unit ? token(unit) : '') + (hidden ? icon('unseen') : '') + (step >= 0 ? `<span>${step + 1}</span>` : '')
     }
     for (const button of editor.querySelectorAll<HTMLButtonElement>('[data-tool]')) {
       const id = button.dataset.tool!
@@ -186,7 +276,7 @@ export function mountEditor(root: HTMLElement, libraryNotice = '') {
     get('.ed-count').textContent = map.enemies.length
       ? 'Героїв 2 · Ворогів ' + map.enemies.length
       : 'Додайте ворога для бою та експорту'
-    get('.ed-inspector').innerHTML = selected ? inspector(content, selected, layer, !!draft) : ''
+    get('.ed-inspector').innerHTML = selected ? inspector(content, selected, individual, !!draft) : ''
     get('.ed-units').hidden = !!draft
     orders.hidden = !draft
     orders.innerHTML =
@@ -195,7 +285,7 @@ export function mountEditor(root: HTMLElement, libraryNotice = '') {
     if (draft?.action === 'watch' && draft.hex && !area?.has(draft.hex))
       get('.ed-order-hint').textContent =
         'Зі стартової позиції цей гекс поза дальністю або за укриттям. У бою перевіримо ще раз.'
-    get('.ed-info strong').textContent = selected ? selected.hex : 'Поле'
+    get('.ed-info strong').textContent = selected?.hex ?? selectedObject ?? 'Поле'
     info.textContent = hint()
   }
 
@@ -206,6 +296,7 @@ export function mountEditor(root: HTMLElement, libraryNotice = '') {
     refresh()
   }
   function replace(map: Encounter) {
+    layer = undefined
     choose()
     change(() => {
       history.current = map
@@ -224,11 +315,11 @@ export function mountEditor(root: HTMLElement, libraryNotice = '') {
     const unit = at(map, hex)
     describe(hex)
     if (brush === 'erase' || isTileBrush(brush)) {
-      if (unit) {
+      if (unit && !isGround(brush)) {
         if (brush === 'erase' && map.enemies.includes(unit)) map.enemies.splice(map.enemies.indexOf(unit), 1)
         else info.textContent = 'Гекс зайнято. Виберіть персонажа, щоб перемістити його.'
       } else {
-        const error = paint(map, hex, brush === 'erase' ? '.' : brush)
+        const error = paint(map, hex, brush)
         if (error) message(error, true)
       }
       terrain(true)
@@ -251,15 +342,23 @@ export function mountEditor(root: HTMLElement, libraryNotice = '') {
         draft.hex = undefined
         message('Для наказу виберіть прохідний гекс.', true)
       }
+    } else if (selectedObject) {
+      if (hex !== selectedObject) {
+        const error = moveObject(map, selectedObject, hex)
+        if (error) return message(error, true)
+      }
+      choose()
     } else if (unit) {
       choose('select', selected === unit ? undefined : unit)
+    } else if (brush === 'select' && !selected) {
+      selectedObject = objectAt(map, hex)?.hex
     } else if (selected || brush !== 'select') {
       const placed = place(map, hex, selected?.profileId ?? brush, selected)
       if (!placed)
         message(
           selected?.orders?.some((o) => o.action === 'route' && o.turn === 1)
             ? 'Виберіть вільний гекс поруч із першим кроком або змініть маршрут.'
-            : 'Виберіть вільну бруківку.',
+            : 'Виберіть вільний гекс.',
           true,
         )
       else if (Object.hasOwn(sources.heroes, brush)) choose('select', placed)
@@ -273,6 +372,26 @@ export function mountEditor(root: HTMLElement, libraryNotice = '') {
     render()
   }
   board.addEventListener('contextmenu', (e) => e.preventDefault())
+  function highlightBoat(hex?: string) {
+    for (const button of board.querySelectorAll('.ed-boat'))
+      button.classList.remove('ed-boat', 'ed-boat-invalid')
+    if (!hex || tool !== 'overturned_boat') return
+    const tiles = objectHexes(tool, hex)
+    const invalid = tiles.some((h) => !content.cells[h] || content.cells[h].object || at(history.current, h))
+    for (const h of tiles) {
+      const button = board.querySelector(`[data-hex="${h}"]`)
+      button?.classList.add('ed-boat')
+      button?.classList.toggle('ed-boat-invalid', invalid)
+    }
+  }
+  board.addEventListener('pointerleave', () => {
+    highlightBoat()
+    if (sight) info.textContent = hint()
+  })
+  board.addEventListener('focusin', (e) => {
+    const hex = (e.target as HTMLElement).dataset.hex
+    if (sight && hex) describe(hex)
+  })
   board.addEventListener('pointerdown', (e) => {
     const hex = (e.target as Element).closest<HTMLElement>('[data-hex]')?.dataset.hex
     if (stroke || !hex || (e.button !== 0 && e.button !== 2)) return
@@ -288,6 +407,7 @@ export function mountEditor(root: HTMLElement, libraryNotice = '') {
   board.addEventListener('pointermove', (e) => {
     if (!stroke) {
       const hex = (e.target as HTMLElement).dataset.hex
+      if (tool === 'overturned_boat') highlightBoat(hex)
       if (hex) describe(hex)
       return
     }
@@ -370,6 +490,13 @@ export function mountEditor(root: HTMLElement, libraryNotice = '') {
     const button = (e.target as Element).closest('button')
     if (!button || stroke) return
     const { tool, action, facing, portrait, layer: next } = button.dataset
+    if (button.dataset.sight) {
+      const mode = button.dataset.sight
+      draft = undefined
+      layer = mode === 'heroes' || mode === 'enemies' ? mode : undefined
+      render()
+      return
+    }
     if (portrait !== undefined && selected) {
       if (portrait && !portraitOptions(selected.profileId).some(({ id }) => id === portrait)) return
       change(() => {
@@ -389,7 +516,8 @@ export function mountEditor(root: HTMLElement, libraryNotice = '') {
         removeOrder(selected!, Number(button.dataset.delete))
         draft = draftOrder(selected!)
       })
-    } else if (tool) choose(tool)
+    } else if (button.dataset.palette) palette(button.dataset.palette === 'port')
+    else if (tool) choose(tool)
     else if (next) {
       draft = undefined
       layer = next === layer ? undefined : (next as Layer)
@@ -402,7 +530,11 @@ export function mountEditor(root: HTMLElement, libraryNotice = '') {
         case 'new':
           return replace(newMap())
         case 'original':
+          palette(false)
           return replace(structuredClone(sources.street_ambush))
+        case 'port':
+          palette(true)
+          return replace(openMap(port).encounter)
         case 'saveMap':
           return library.save(history.current)
         case 'maps':
@@ -459,6 +591,7 @@ export function mountEditor(root: HTMLElement, libraryNotice = '') {
   document.addEventListener('keydown', (e) => {
     if (editor.hidden || dialog.open || stroke || e.target instanceof HTMLInputElement) return
     if (e.key === 'Escape') {
+      layer = undefined
       choose()
       render()
     }

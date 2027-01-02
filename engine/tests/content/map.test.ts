@@ -76,7 +76,7 @@ test('на v2 декор задає мапа, а не номер гекса. З�
   map.map.decorations = [{ id: 'grass', hex: 'B1' }]
   paint(map, 'B1', 'litHouse')
   paint(map, 'B1', 'cart')
-  paint(map, 'B1', '.')
+  paint(map, 'B1', 'erase')
   expect(map.map.decorations).toEqual([{ id: 'grass', hex: 'B1' }])
   expect(place(map, 'B1', 'archer')).toBeDefined()
   const { content } = openMap(map)
@@ -93,7 +93,8 @@ test('каталог задає блокування руху окремо ві�
   data.terrainCatalog.objects.cart.blocksSight = false
   const { cells } = loadContent(data)
   expect(cells.C4.blocksMovement).toBe(true)
-  expect(visible(cells.B4, cells.D4, cells)).toBe(true)
+  expect(visible(cells.B4, cells.D4, cells)).toBe(false)
+  expect(visible(cells.B4, cells.E4, cells)).toBe(true)
   data.terrainCatalog.objects.cart.blocksSight = true
   data.terrainCatalog.objects.cart.blocksMovement = false
   const changed = loadContent(data).cells

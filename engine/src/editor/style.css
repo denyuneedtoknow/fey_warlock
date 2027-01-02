@@ -103,7 +103,47 @@
 .ed-board .archetype-badge { width: 36%; height: 36% }
 .ed-units small { margin-left: auto; color: var(--soft); font: 13px var(--mono) }
 .ed-units p { color: var(--soft); font-size: 14px; line-height: 1.5; margin: auto 6px 6px; padding-top: 12px }
-.ed-arena { background: #10191f; display: grid; grid-template-rows: 1fr auto; min-width: 0 }
+.ed-arena { background: #10191f; display: grid; grid-template-rows: auto 1fr auto; min-width: 0 }
+.ed-sight {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 8px 12px;
+  font-size: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.ed-sight strong { display: flex; align-items: center; gap: 7px; margin-right: 8px; color: var(--soft) }
+.ed-sight .icon { color: var(--gold); width: 18px }
+.ed-sight button, .ed-sight select {
+  background: #18252b;
+  border: 1px solid #435158;
+  border-radius: 4px;
+  color: var(--ink);
+  font: inherit;
+  padding: 4px 10px;
+  min-height: 32px;
+}
+.ed-sight button:enabled:hover, .ed-sight select:hover { border-color: var(--gold) }
+.ed-sight output { margin-left: auto; color: var(--soft); font-size: 13px }
+.ed-sight [data-sight=heroes][aria-pressed=true] { color: var(--mint); background: #204138; border-color: var(--mint) }
+.ed-sight [data-sight=enemies][aria-pressed=true] { color: #ffa596; background: #442b29; border-color: #ff917c }
+.ed-sight select:has(option:checked:not([value=""])) { border-color: var(--gold); color: var(--gold) }
+.ed-board:where([data-sight=heroes]) .ed-lit { background: #45dcb337 }
+.ed-board:where([data-sight=enemies]) .ed-lit { background: #f571573d }
+.ed-board .ed-fog { background: #030913a8 }
+.ed-board .ed-selected i { outline: 2px solid var(--gold); outline-offset: 2px }
+.ed-board .ed-unseen i { opacity: .45; filter: grayscale(.8) }
+.ed-board .ed-unseen > .icon {
+  position: absolute;
+  color: #ffdf9f;
+  width: 36%;
+  height: auto;
+  padding: 3%;
+  background: #10191f;
+  border: 1px solid;
+  border-radius: 50%;
+}
 .ed-board { position: relative; align-self: center; touch-action: none; user-select: none }
 .ed-board canvas { display: block; width: 100%; pointer-events: none }
 .ed-board button {
@@ -119,7 +159,7 @@
 .ed-board button * { pointer-events: none }
 .ed-board .ed-zone { background: #4ad8ac42 }
 .ed-board .ed-route { background: #e3b55830; color: var(--gold); font: 16px var(--mono) }
-.ed-board .ed-selected, .ed-board button:hover, .ed-board button:focus-visible {
+.ed-board button.ed-selected, .ed-board button:hover, .ed-board button:focus-visible {
   background: #f5ce7955;
 }
 .ed-board i { position: relative; aspect-ratio: 1; border-radius: 50%; box-shadow: 0 2px 7px #000a }
@@ -186,6 +226,9 @@
   .ed-palette { padding: 4px; gap: 0; justify-content: space-around }
   .ed-palette button { min-width: 0; font-size: 10px; padding: 3px 2px }
   .ed-palette .icon, .ed-palette canvas { width: 26px; height: 29px }
+  .ed-sight { padding: 6px; font-size: 12px; gap: 3px }
+  .ed-sight strong { width: 100% }
+  .ed-sight button, .ed-sight select { padding: 3px 6px }
   .ed-info { font-size: 12px; padding: 6px 8px }
   .ed-inspector div { flex-wrap: wrap }
   .ed-board i b { border-width: 1px }
@@ -310,4 +353,47 @@
   .ed-files [data-action=maps] span { font-size: 12px }
   .editor .filigree { display: none }
   .editor .top { justify-content: space-between; height: auto; min-height: 56px; flex-wrap: wrap }
+}
+
+.ed-ground, .ed-tabs, .ed-port, .ed-city { display: grid; gap: 3px }
+.ed-ground, .ed-tabs, .ed-port { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+.ed-tabs { margin: 10px 0 6px; border-bottom: 1px solid var(--line); padding-bottom: 6px }
+.ed-tabs button { justify-content: center; font-size: 14px; min-height: 32px; padding: 3px }
+.ed-port[hidden], .ed-city[hidden] { display: none }
+.ed-ground canvas { width: 28px; height: 32px }
+.ed-ground button, .ed-port button {
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+  font-size: 12px;
+  gap: 3px;
+  padding: 4px 0;
+}
+.ed-port img { height: clamp(34px, 5vh, 46px); width: 90%; object-fit: contain }
+.ed-port .ed-fire { position: relative; height: clamp(34px, 5vh, 46px); aspect-ratio: 1 }
+.ed-port .ed-fire img { position: absolute; inset: auto 0 0; width: 100%; height: auto }
+.ed-fire::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: var(--fire-width);
+  bottom: var(--fire-bottom);
+  aspect-ratio: 280/408;
+  background: var(--flames) 0 0 / 300% 100% no-repeat;
+  pointer-events: none;
+  z-index: 1;
+}
+.ed-port .ed-fire::before { width: 48%; bottom: 27% }
+@keyframes ed-burn { to { background-position-x: 150% } }
+@media (prefers-reduced-motion: no-preference) {
+  .ed-board .ed-fire::before { animation: ed-burn var(--burn) steps(3) infinite }
+}
+.ed-board button.ed-boat { background: #f5ce7955 }
+.ed-board button.ed-boat.ed-boat-invalid { background: #ea554c66 }
+@media (max-width: 960px) {
+  .ed-tabs { margin: 0; padding: 0; border: 0; align-self: center }
+  .ed-city, .ed-port { display: flex; flex-wrap: wrap; justify-content: center; width: 100% }
+  .ed-port button { width: 70px }
+  .ed-port img { height: 32px }
 }

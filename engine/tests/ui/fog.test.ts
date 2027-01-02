@@ -5,6 +5,34 @@ import { seenByHeroes } from '../../src/core/board/sight'
 import { newMap, openMap, paint, place } from '../../src/editor/model'
 import { foggedHexes } from '../../src/ui/fog'
 
+test('за низьким укриттям туман ховає ціль, доки один із героїв не зазирне збоку', () => {
+  const map = newMap()
+  place(map, 'A5', 'shyp')
+  place(map, 'D5', 'thug')
+  paint(map, 'C5', 'sea_buckthorn')
+  const state = prepareBattle(openMap(map).content, [18, 8, 10])
+  expect(seenByHeroes(state, state.units.thug_1)).toBe(false)
+  const fog = foggedHexes(view(state))
+  expect(fog).toContain('D5')
+  expect(fog).not.toContain('I5')
+  expect(fog).toContain('J5')
+  state.units.shyp_1.hex = 'D6'
+  expect(seenByHeroes(state, state.units.thug_1)).toBe(true)
+  expect(foggedHexes(view(state))).not.toContain('D5')
+})
+
+test('крони дуба й сосни не приховують ворога від героїв і не створюють туману війни', () => {
+  const map = newMap()
+  paint(map, 'C3', 'coastal_pine')
+  paint(map, 'D3', 'oak')
+  place(map, 'A2', 'dionys')
+  place(map, 'B2', 'shyp')
+  place(map, 'C2', 'archer')
+  const state = prepareBattle(openMap(map).content, [18, 8, 10])
+  expect(seenByHeroes(state, state.units.archer_1)).toBe(true)
+  expect(foggedHexes(view(state))).not.toContain('C2')
+})
+
 test('затемнення відповідає спільному огляду й оновлюється за позицією героїв', () => {
   const map = newMap()
   place(map, 'A6', 'shyp')

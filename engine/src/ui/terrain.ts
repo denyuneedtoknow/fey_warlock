@@ -1,6 +1,7 @@
 import { Math as PMath } from 'phaser'
 import type { Cell, DecorationId, MapObjectId } from '../contracts'
 import catalog from '../../../content/terrain/catalog.json'
+import { paintPort } from './port'
 
 export function terrainName(cell: Cell) {
   return cell.object ? catalog.objects[cell.object].name : catalog.terrain[cell.terrain].name
@@ -148,8 +149,45 @@ export function decorations(index: number, items: DecorationId[]) {
   return { grass, lamp } as const
 }
 
-// Нерухома місцевість малюється один раз у текстуру Phaser.
-export function paintTerrain(ctx: Brush, cells: Cell[]) {
+function cobbles(ctx: Brush, index: number) {
+  for (let row = -4; row <= 3; row++)
+    for (let col = -2; col <= 2; col++) {
+      const level = (row * 13 + col * 7 + index * 19 + col * row * index) % 9
+      ctx.fillStyle = 'hsl(200 15% ' + (19 + level * 0.42) + '%)'
+      ctx.beginPath()
+      ctx.roundRect(col * 20 + (row % 2) * 10, row * 11, 19, 10, 2)
+      ctx.fill()
+    }
+}
+
+// Фактура залишається незмінною під час перемальовування поля.
+function sand(ctx: Brush, index: number) {
+  let seed = index + 1
+  const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296)
+  const fill = ctx.createLinearGradient(-12, -40, 12, 40)
+  fill.addColorStop(0, '#b69869')
+  fill.addColorStop(1, '#92764f')
+  ctx.fillStyle = fill
+  ctx.fillRect(-35, -40, 70, 80)
+  for (let i = 0; i < 5; i++) {
+    const x = random() * 60 - 40, y = random() * 60 - 30
+    for (const offset of [0, 1]) {
+      ctx.strokeStyle = offset ? '#ffe3a82e' : '#6c4c2d40'
+      ctx.beginPath()
+      ctx.moveTo(x, y + offset)
+      ctx.quadraticCurveTo(x + 9, y - 4 + offset, x + 19, y - 2 + offset)
+      ctx.stroke()
+    }
+  }
+  for (let i = 0; i < 145; i++) {
+    const x = random() * 70 - 35, y = random() * 80 - 40
+    const size = i < 8 ? 2.4 : 0.9
+    ctx.fillStyle = i % 2 ? '#67452366' : '#ffeab16b'
+    ctx.fillRect(x, y, size, size * 0.7)
+  }
+}
+
+export function paintTerrain(ctx: Brush, cells: Cell[], faded: ReadonlySet<string> = new Set()) {
   ctx.textAlign = 'center'
   ctx.font = '600 14px "IBM Plex Mono", monospace'
   for (const [index, cell] of cells.entries()) {
@@ -164,22 +202,13 @@ export function paintTerrain(ctx: Brush, cells: Cell[]) {
     ctx.fill(border)
     ctx.save()
     ctx.clip(border)
-    for (let row = -4; row <= 3; row++)
-      for (let col = -2; col <= 2; col++) {
-        const level = (row * 13 + col * 7 + index * 19 + col * row * index) % 9
-        ctx.fillStyle = 'hsl(200 15% ' + (19 + level * 0.42) + '%)'
-        ctx.beginPath()
-        ctx.roundRect(col * 20 + (row % 2) * 10, row * 11, 19, 10, 2)
-        ctx.fill()
-      }
+    if (cell.terrain === 's') sand(ctx, index)
+    else cobbles(ctx, index)
     ctx.restore()
-    ctx.strokeStyle = '#556268'
+    ctx.strokeStyle = cell.terrain === 's' ? '#746349' : '#556268'
     ctx.lineWidth = 1.1
     ctx.stroke(border)
     ctx.restore()
-    ctx.fillStyle = '#91a09f'
-    if (cell.r === 0) ctx.fillText(cell.hex[0], x, 20)
-    if (cell.hex[0] === 'A') ctx.fillText(String(cell.r + 1), 14, y + 5)
   }
   for (const [i, cell] of cells.entries()) {
     const { x, y } = center(cell)
@@ -187,12 +216,14 @@ export function paintTerrain(ctx: Brush, cells: Cell[]) {
     ctx.translate(x, y)
     const { grass, lamp } = decorations(i, cell.decorations)
     if (cell.object === 'house') masonry(ctx, lamp)
-    else if (cell.object) cargo(ctx, cell.object)
+    else if (cell.object === 'cart' || cell.object === 'bales' || cell.object === 'barrels')
+      cargo(ctx, cell.object)
+    else if (cell.object) paintPort(ctx, cell, cells, spacing, faded.has(cell.hex), y)
     else {
-      ctx.fillStyle = '#88989b85'
+      ctx.fillStyle = cell.terrain === 's' ? '#5a422c80' : '#88989b85'
       ctx.fillRect(-1.5, -1.5, 3, 3)
     }
-    if (grass) {
+    if (cell.terrain !== 's' && grass && !(cell.object && 'sprite' in catalog.objects[cell.object])) {
       ctx.translate(grass.x, grass.y)
       for (let n = 0; n < 6; n++) {
         ctx.fillStyle = n % 2 ? '#536f55' : '#344f43'
@@ -201,4 +232,21 @@ export function paintTerrain(ctx: Brush, cells: Cell[]) {
     }
     ctx.restore()
   }
+  // Крони крайніх дерев можуть виходити за межі сітки.
+  ctx.save()
+  ctx.fillStyle = '#91a09f'
+  ctx.strokeStyle = '#101a20'
+  ctx.lineWidth = 4
+  for (const cell of cells) {
+    const { x, y } = center(cell)
+    if (cell.r === 0) {
+      ctx.strokeText(cell.hex[0], x, 20)
+      ctx.fillText(cell.hex[0], x, 20)
+    }
+    if (cell.hex[0] === 'A') {
+      ctx.strokeText(String(cell.r + 1), 14, y + 5)
+      ctx.fillText(String(cell.r + 1), 14, y + 5)
+    }
+  }
+  ctx.restore()
 }

@@ -1,5 +1,7 @@
 import { expect, test } from 'vitest'
-import { apply, createBattle, mistyStepInfo, preview, reachable } from '../../src/core'
+import { visible } from '../../src/core/board/hex'
+import { growthInfo } from '../../src/core/spells/growth'
+import { apply, blastInfo, createBattle, mistyStepInfo, preview, reachable } from '../../src/core'
 import { seenByHeroes } from '../../src/core/board/sight'
 import { newMap, openMap, paint, place } from '../../src/editor/model'
 
@@ -72,4 +74,38 @@ test('Стрілець проходить повз вузьку щілину п�
   expect(state.units[archer]).toMatchObject({ revealed: true, hex: 'J1' })
   expect(seenByHeroes(state, state.units[archer])).toBe(false)
   expect(state.events.at(-1)).toMatchObject({ kind: 'wait', visible: false })
+})
+
+test('за парканом один сліпий гекс, потім п’ять видимих. Наступне укриття не подовжує огляд', () => {
+  const map = newMap()
+  place(map, 'L5', 'archer')
+  paint(map, 'D5', 'fence')
+  const line = () => {
+    const { cells } = openMap(map).content
+    return Object.values(cells).filter(c => c.r === 4 && visible(cells.B5, c, cells)).map(c => c.hex)
+  }
+  expect(line()).toEqual(['A5', 'B5', 'C5', 'D5', 'F5', 'G5', 'H5', 'I5', 'J5'])
+  paint(map, 'G5', 'bramble')
+  expect(line()).toEqual(['A5', 'B5', 'C5', 'D5', 'F5', 'G5', 'I5', 'J5'])
+  paint(map, 'G5', 'house')
+  expect(line()).toEqual(['A5', 'B5', 'C5', 'D5', 'F5'])
+  paint(map, 'G5', 'erase')
+  paint(map, 'D5', 'erase')
+  expect(line()).toHaveLength(12)
+})
+
+test('Шип бачить ціль збоку, але Діоніс не може стріляти або чаклувати у сліпу зону', () => {
+  const map = newMap()
+  place(map, 'E6', 'shyp')
+  place(map, 'E5', 'archer')
+  paint(map, 'D5', 'broken_fence')
+  const state = createBattle(openMap(map).content, [20, 10, 1])
+  expect(seenByHeroes(state, state.units[archer])).toBe(true)
+  expect(blastInfo(state)?.shots.has(archer)).toBe(false)
+  expect(growthInfo(state)?.targets.has('E5')).toBe(false)
+  expect(growthInfo(state)?.targets.has('F5')).toBe(true)
+  state.units[archer].hex = 'F5'
+  expect(blastInfo(state)?.shots.has(archer)).toBe(true)
+  expect(mistyStepInfo(state)?.targets.has('E5')).toBe(false)
+  expect(mistyStepInfo(state)?.targets.has('G5')).toBe(true)
 })

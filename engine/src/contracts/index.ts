@@ -11,6 +11,7 @@ export interface Cell {
   r: number
   terrain: Terrain
   object?: MapObjectId
+  objectAnchor?: Hex
   decorations: DecorationId[]
   blocksMovement: boolean
   blocksSight: boolean
@@ -287,7 +288,8 @@ type CombatAction =
       kind: 'wait'
       actorId: string
       round: number
-      reason?: 'avoidingSpikes' | 'outOfReach' | 'lostSight' | 'searching' | 'noRoute' | 'exploring' | 'searched'
+      reason?: 'holdWatch' | 'avoidingSpikes' | 'outOfReach' | 'lostSight' | 'searching' | 'noRoute' | 'exploring' | 'searched'
+      watchHex?: Hex
     }
   | { kind: 'search'; actorId: string; reason: 'alone' | 'timeout' | 'found' }
   | { kind: 'order'; actorId: string; from: Hex; order: EnemyOrder; failed?: boolean }
@@ -299,6 +301,17 @@ export type CombatEvent = CombatAction & {
   visible?: boolean
 }
 export interface Battle extends Stamp {
+  // Позначки між подіями однієї команди. Не потрапляють у журнал гравця.
+  diagnostics?: {
+    beforeEvent: number
+    actorId: string
+    hex: Hex
+    reason: 'turn' | 'escape' | 'pursue' | 'rear' | 'lastSeen' | 'firingPosition' | 'explore' | 'holdWatch'
+    round: number
+    targetId?: string
+    destination?: Hex
+    provokedBy?: string
+  }[]
   spikes?: {
     center: Hex
     hexes: Hex[]

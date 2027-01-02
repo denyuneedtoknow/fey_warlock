@@ -179,6 +179,18 @@ test('після огляду всіх доступних проходів во�
   expect(enemy().hex).toBe(end)
 })
 
+test('Головоріз пам’ятає позицію героя, але чекає через втрату видимості', () => {
+  const map = ambush('thug')
+  place(map, 'K1', 'archer')!.orders = [{ turn: 1, action: 'wait' }]
+  const state = prepareBattle(openMap(map).content, [15, 9, 20, 1])
+  state.units.thug_1.lastSeen = { dionys_1: 'D5' }
+  const first = startBattle(state)
+  expect(first.units.thug_1.lastSeen?.dionys_1).toBe('D5')
+  expect(first.events).toContainEqual(expect.objectContaining({
+    kind: 'wait', actorId: 'thug_1', reason: 'lostSight',
+  }))
+})
+
 test('Стрілець тримає приціл два ходи, потім перевіряє останній гекс і знімає приціл першим кроком', () => {
   const map = ambush()
   place(map, 'K1', 'thug')!.orders = [1, 2, 3].map((turn) => ({ turn, action: 'wait' }))
@@ -198,6 +210,11 @@ test('Стрілець тримає приціл два ходи, потім п�
     }).state
   const second = end(end(first))
   expect(second.units.archer_1.watch?.hex).toBe('D5')
+  for (const turn of [first, second]) {
+    expect(turn.events).toContainEqual(expect.objectContaining({
+      kind: 'wait', actorId: 'archer_1', reason: 'holdWatch', watchHex: 'D5',
+    }))
+  }
   const third = end(end(second))
   const events = third.events.filter((e) => 'actorId' in e && e.actorId === 'archer_1')
   expect(events.map((e) => e.kind)).toEqual(['search', 'watch', 'move', 'search'])

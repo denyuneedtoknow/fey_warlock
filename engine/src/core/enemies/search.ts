@@ -1,6 +1,6 @@
 import { recordEvent } from '../board/sight'
 import { onField, type Battle, type Hex, type Unit } from '../../contracts'
-import { distance, visibleAcross } from '../board/hex'
+import { distance, sightObstacle, visibleAcross } from '../board/hex'
 import { canSee, destinations, occupiedHexes } from '../board/navigation'
 import { fleeing } from './assassin'
 import { heroes } from './targets'
@@ -52,7 +52,7 @@ export function searchPath(state: Battle, actor: Unit): Hex[] {
 
   const inspected = new Set(actor.search.inspected)
   const terrain = Object.values(cells)
-  const obstacles = terrain.filter((c) => c.blocksSight)
+  const obstacles = terrain.filter(sightObstacle)
   const unknown = terrain.filter((c) => !c.blocksMovement && !inspected.has(c.hex))
   let best: Hex[] = []
   let score = 0

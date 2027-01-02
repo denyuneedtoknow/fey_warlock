@@ -1,7 +1,7 @@
 import { draftOrder, orderError, removeOrder, saveOrder } from '../../src/editor/orders'
 import { expect, test } from 'vitest'
 import { sources } from '../../src/content'
-import { History, newMap, openMap, overlay, paint, place, routeStep } from '../../src/editor/model'
+import { History, newMap, openMap, overlay, paint, place, previewSight, routeStep } from '../../src/editor/model'
 import { session } from '../../src/app'
 
 test('на мапі можна змінити ліхтар, зберігши решту будинків і скасувавши зміну', () => {
@@ -42,7 +42,7 @@ test('вибір пензля визначає ліхтар незалежно �
   paint(map, 'A1', 'barrels')
   expect(map.map.decorations.some((d) => d.id === 'lantern')).toBe(false)
   paint(map, 'B1', 'litHouse')
-  paint(map, 'B1', '.')
+  paint(map, 'B1', 'erase')
   expect(map.map.decorations.some((d) => d.id === 'lantern')).toBe(false)
   const restored = openMap(map).content.cells
   expect(restored.B1.object).toBeUndefined()
@@ -273,4 +273,38 @@ test('Шип перекриває єдиний вихід у редакторі 
   expect(game.confirm()).toBeUndefined()
   expect(game.view.active?.hex).toBe('D5')
   expect(game.view.participants.find(u => u.profileId === 'shyp')?.hex).toBe('C5')
+})
+
+
+test('огляд кожної сторони об’єднує її фішки, а за стіною ціль бачить лише один герой', () => {
+  const map = newMap()
+  place(map, 'H5', 'archer')
+  place(map, 'G7', 'thug')
+  place(map, 'G6', 'shyp')
+  paint(map, 'D5', 'house')
+  const { content } = openMap(map)
+  const [dionys, shyp] = map.heroes
+  const party = previewSight(content, 'heroes')
+  expect(previewSight(content, dionys).seen.has('H5')).toBe(false)
+  expect(party.spotted.get('H5')?.map((p) => p.instanceId)).toEqual([shyp.instanceId])
+  expect(previewSight(content, map.enemies[0]).spotted.has('B5')).toBe(false)
+  expect(previewSight(content, 'enemies').spotted.has('B5')).toBe(true)
+  expect(previewSight(content, 'enemies').spotted.get('G6')).toHaveLength(2)
+})
+
+test('гекс за спиною видно крізь паркан, але Вбивцю впізнає лише повернутий до нього герой', () => {
+  const map = newMap()
+  place(map, 'G5', 'cautious_fighter')
+  paint(map, 'D5', 'fence')
+  for (const hero of map.heroes) hero.facing = 3
+  const before = openMap(map).content
+  const hidden = previewSight(before, 'heroes')
+  expect(hidden.seen.has('D5')).toBe(true)
+  expect(hidden.seen.get('G5')).toHaveLength(2)
+  expect(hidden.spotted.size).toBe(0)
+  expect(previewSight(before, 'enemies').spotted.size).toBe(2)
+  map.heroes[1].facing = 0
+  const after = openMap(map).content
+  expect(previewSight(after, 'heroes').spotted.get('G5')?.map((p) => p.profileId)).toEqual(['shyp'])
+  expect(previewSight(after, map.heroes[0]).spotted.size).toBe(0)
 })
